@@ -83,3 +83,28 @@ IQR fences for order_value_inr: -31.0 to 705.0. is_high_value_order flags 410 or
 ### Known data limitation
 
 The synthetic orders do not always follow the policy handbook. For example, ORD003542 is a Cash on Delivery order worth INR 8,303, above the INR 2,000 cash cap in policy P06. It is kept as it is and reported here.
+
+## Features (src/features.py: build_features)
+
+orders_features.csv has 4000 rows and 44 columns.
+
+### Distance bands
+
+Edges in km: [0, 2) short, [2, 5) local, [5, 8) medium, [8, infinity) long. The left edge is included, so exactly 2, 5 and 8 km fall into the higher band, and every order lands in one band.
+
+| | orders |
+|---|---|
+| short | 676 |
+| local | 2098 |
+| medium | 925 |
+| long | 301 |
+
+### Membership level encoding
+
+Mapping: Basic = 0, Silver = 1, Gold = 2. Alphabetical sorting gives Basic = 0, Gold = 1 and Silver = 2. This gives the wrong order because Gold is the highest membership level.
+
+### No scaling here
+
+build_features does not scale any column; scaling is fitted inside modelling in Part B. Scaling was done using only the training data to prevent information from the test data from entering the training process.
+
+Known simplification: the medians used for filling, the IQR fences, and (in Part B) the customer segments are computed on all 4,000 orders before the train/test split, so test rows have a small influence on these shared statistics.

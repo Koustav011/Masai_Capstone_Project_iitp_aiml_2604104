@@ -1,5 +1,6 @@
 """Write the Markdown reports in docs/."""
 from src.data import read_orders, audit_orders, clean_orders, iqr_fences, to_markdown_table
+from src.features import build_features, DISTANCE_LABELS
 
 
 def raw_audit_lines(raw):
@@ -79,6 +80,38 @@ def cleaning_lines(raw):
         "",
     ]
 
+def feature_lines():
+    """Markdown lines explaining the feature choices in src/features.py."""
+    feats = build_features(clean_orders(read_orders()))
+    bands = feats["distance_band"].value_counts().reindex(DISTANCE_LABELS)
+    return [
+        "## Features (src/features.py: build_features)",
+        "",
+        f"orders_features.csv has {feats.shape[0]} rows and {feats.shape[1]} columns.",
+        "",
+        "### Distance bands",
+        "",
+        "Edges in km: [0, 2) short, [2, 5) local, [5, 8) medium, [8, infinity) long. "
+        "The left edge is included, so exactly 2, 5 and 8 km fall into the higher band, "
+        "and every order lands in one band.",
+        "",
+        to_markdown_table(bands.to_frame("orders")),
+        "",
+        "### Membership level encoding",
+        "",
+        "Mapping: Basic = 0, Silver = 1, Gold = 2. "
+        "Alphabetical sorting gives Basic = 0, Gold = 1 and Silver = 2. This gives the wrong order because Gold is the highest membership level.",
+        "",
+        "### No scaling here",
+        "",
+        "build_features does not scale any column; scaling is fitted inside modelling in Part B. "
+        "Scaling was done using only the training data to prevent information from the test data from entering the training process.",
+        "",
+        "Known simplification: the medians used for filling, the IQR fences, and (in Part B) "
+        "the customer segments are computed on all 4,000 orders before the train/test split, "
+        "so test rows have a small influence on these shared statistics.",
+        "",
+    ]
 
 def write_data_audit(path="docs/data_audit.md"):
     """Audit the raw orders, describe the cleaning and save docs/data_audit.md."""
@@ -86,6 +119,7 @@ def write_data_audit(path="docs/data_audit.md"):
     lines = ["# Data audit", "", "Command: `python -m src.reports`", ""]
     lines += raw_audit_lines(raw)
     lines += cleaning_lines(raw)
+    lines += feature_lines()
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
