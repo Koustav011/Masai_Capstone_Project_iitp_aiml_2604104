@@ -25,3 +25,25 @@ K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582.In
 | New occasional buyers | 366.0 | 2.221 | 325.948 | 60.986 | 675.0 | 77.0 | 11.407 |
 
 Refund rates describe the segments after fitting; refund_requested was not a clustering input.
+
+## B2. Train/test split (src/train.py)
+
+80/20 split of orders_model.csv, stratified on refund_requested, random_state=42. segment and distance_band are one-hot encoded; the model uses 40 input columns.
+
+| | no_refund | refund | total | refund_pct |
+|---|---|---|---|---|
+| train | 2858.0 | 342.0 | 3200.0 | 10.688 |
+| test | 715.0 | 85.0 | 800.0 | 10.625 |
+
+## B3. Baselines
+
+Always predicting no refund gives test accuracy 0.89375 but catches 0 of the 85 refund requests. WRITE TWO SENTENCES: why is accuracy a poor measure for this problem?
+
+Logistic regression (StandardScaler fitted on the training part only, inside a pipeline), test set, threshold 0.5:
+
+| Actual / Predicted | No refund | Refund |
+|---|---|---|
+| No refund | TN = 713 | FP = 2 |
+| Refund | FN = 66 | TP = 19 |
+
+Precision 0.9048, recall 0.2235, F1 0.3585, ROC AUC 0.7900.

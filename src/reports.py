@@ -153,12 +153,44 @@ def segment_lines():
         "",
     ]
 
+def split_baseline_lines():
+    """Markdown lines for Part B tasks 2 and 3 (split and baselines)."""
+    from src.train import split_data, split_counts, run_baselines
+    train, test = split_data()
+    acc, m, _ = run_baselines(train, test)
+    return [
+        "## B2. Train/test split (src/train.py)",
+        "",
+        "80/20 split of orders_model.csv, stratified on refund_requested, random_state=42. "
+        "segment and distance_band are one-hot encoded; the model uses 40 input columns.",
+        "",
+        to_markdown_table(split_counts(train, test).round(4)),
+        "",
+        "## B3. Baselines",
+        "",
+        f"Always predicting no refund gives test accuracy {acc:.5f} but catches 0 of the "
+        f"{int(m['FN'] + m['TP'])} refund requests. "
+        "WRITE TWO SENTENCES: why is accuracy a poor measure for this problem?",
+        "",
+        "Logistic regression (StandardScaler fitted on the training part only, inside a pipeline), "
+        "test set, threshold 0.5:",
+        "",
+        "| Actual / Predicted | No refund | Refund |",
+        "|---|---|---|",
+        f"| No refund | TN = {m['TN']} | FP = {m['FP']} |",
+        f"| Refund | FN = {m['FN']} | TP = {m['TP']} |",
+        "",
+        f"Precision {m['precision']:.4f}, recall {m['recall']:.4f}, F1 {m['f1']:.4f}, "
+        f"ROC AUC {m['roc_auc']:.4f}.",
+        "",
+    ]
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
     lines = ["# Modelling report (Part B)", "", "Command: `python -c \"from src.reports import "
              "write_modelling_report; write_modelling_report()\"`", ""]
     lines += segment_lines()
+    lines += split_baseline_lines()
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)

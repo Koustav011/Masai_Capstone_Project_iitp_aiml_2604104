@@ -43,3 +43,42 @@ if __name__ == "__main__":
     X = model_inputs(train)
     print("Model inputs:", X.shape[1], "columns")
     print("Customers in both parts:", len(set(train.customer_id) & set(test.customer_id)))
+
+
+    # ---------------------------------------------------------------- B3 baselines
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import (accuracy_score, confusion_matrix, f1_score,
+                             precision_score, recall_score, roc_auc_score)
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+
+
+def test_metrics(y_true, prob, threshold=0.5):
+    """Confusion counts and metrics for predicted probabilities at one threshold."""
+    pred = (prob >= threshold).astype(int)
+    tn, fp, fn, tp = confusion_matrix(y_true, pred, labels=[0, 1]).ravel()
+    return {"TN": tn, "FP": fp, "FN": fn, "TP": tp,
+            "precision": precision_score(y_true, pred, zero_division=0),
+            "recall": recall_score(y_true, pred),
+            "f1": f1_score(y_true, pred),
+            "roc_auc": roc_auc_score(y_true, prob)}
+
+
+def logistic_model():
+    """Scaler + logistic regression in one pipeline, so the scaler only sees training rows."""
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, random_state=42))
+
+
+def run_baselines(train, test):
+    """Always-no-refund accuracy and the logistic regression test metrics."""
+    y_test = test[TARGET]
+    always_no_accuracy = accuracy_score(y_test, [0] * len(y_test))
+    logit = logistic_model().fit(model_inputs(train), train[TARGET])
+    prob = logit.predict_proba(model_inputs(test))[:, 1]
+    return always_no_accuracy, test_metrics(y_test, prob), logit
+
+
+if __name__ == "__main__":
+    acc, logit_metrics, _ = run_baselines(train, test)
+    print("Always-no-refund accuracy:", round(acc, 5))
+    print("Logistic regression:", {k: round(float(v), 6) for k, v in logit_metrics.items()})
