@@ -1,0 +1,45 @@
+"""Part B: split the orders, train and compare refund-risk models."""
+import pandas as pd
+from sklearn.model_selection import train_test_split
+
+from src.features import DISTANCE_LABELS
+
+TARGET = "refund_requested"
+SEGMENTS = ["Frequent regulars", "High basket buyers", "New occasional buyers"]
+NOT_INPUTS = ["order_id", "customer_id", "order_date", "city", "city_tier", "cuisine_category",
+              "membership_level", "payment_mode", "weather", "distance_band", "segment", TARGET]
+
+
+def model_inputs(df):
+    """Turn order rows into the numeric model inputs, with a fixed set of columns."""
+    X = df.drop(columns=[c for c in NOT_INPUTS if c in df.columns]).astype(float)
+    for band in DISTANCE_LABELS:
+        X[f"distance_band_{band}"] = (df["distance_band"] == band).astype(float)
+    for seg in SEGMENTS:
+        X[f"segment_{seg}"] = (df["segment"] == seg).astype(float)
+    return X
+
+
+def split_data(path="data/processed/orders_model.csv"):
+    """80/20 split, stratified on the target, random_state=42."""
+    df = pd.read_csv(path)
+    train, test = train_test_split(df, test_size=0.2, random_state=42, stratify=df[TARGET])
+    return train, test
+
+
+def split_counts(train, test):
+    """Class counts and refund share of each part."""
+    rows = {}
+    for name, part in [("train", train), ("test", test)]:
+        counts = part[TARGET].value_counts()
+        rows[name] = {"no_refund": counts.get(0, 0), "refund": counts.get(1, 0),
+                      "total": len(part), "refund_pct": 100 * part[TARGET].mean()}
+    return pd.DataFrame(rows).T
+
+
+if __name__ == "__main__":
+    train, test = split_data()
+    print(split_counts(train, test).round(4))
+    X = model_inputs(train)
+    print("Model inputs:", X.shape[1], "columns")
+    print("Customers in both parts:", len(set(train.customer_id) & set(test.customer_id)))
