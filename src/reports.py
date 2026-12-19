@@ -127,3 +127,38 @@ def write_data_audit(path="docs/data_audit.md"):
 
 if __name__ == "__main__":
     write_data_audit()
+
+
+def segment_lines():
+    """Markdown lines for Part B task 1 (customer segments)."""
+    from src.segments import build_segments
+    k_table, seg_profile = build_segments()
+    return [
+        "## B1. Customer segments (src/segments.py)",
+        "",
+        "Inputs per customer (1,048 customers): orders_last_90d, avg_order_value_inr, "
+        "customer_tenure_days, standardised, then K-Means with random_state=42 and n_init=20.",
+        "",
+        to_markdown_table(k_table.round(4)),
+        "",
+        "K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582."
+        "Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement."
+        "The three groups represent new and occasional customers, regular customers and customers who place high-value orders.",
+        "",
+        "### Segment profiles",
+        "",
+        to_markdown_table(seg_profile.round(3)),
+        "",
+        "Refund rates describe the segments after fitting; refund_requested was not a clustering input.",
+        "",
+    ]
+
+
+def write_modelling_report(path="docs/modelling_report.md"):
+    """Build docs/modelling_report.md from each Part B step."""
+    lines = ["# Modelling report (Part B)", "", "Command: `python -c \"from src.reports import "
+             "write_modelling_report; write_modelling_report()\"`", ""]
+    lines += segment_lines()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print("Wrote", path)
