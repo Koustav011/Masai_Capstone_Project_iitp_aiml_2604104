@@ -51,3 +51,35 @@ Command: `python -m src.reports`
 | orders_last_90d | 4080.0 | 10.913 | 5.775 | 1.0 | 5.0 | 13.0 | 15.0 | 22.0 |
 | avg_order_value_inr | 4080.0 | 370.72 | 184.174 | 156.0 | 262.0 | 298.5 | 355.0 | 963.0 |
 | refund_requested | 4080.0 | 0.107 | 0.309 | 0.0 | 0.0 | 0.0 | 0.0 | 1.0 |
+
+## Cleaning (src/data.py: clean_orders)
+
+| Check | Raw | After removing exact duplicates | Cleaned |
+|---|---|---|---|
+| Rows | 4080 | 4000 | 4000 |
+| Missing restaurant_rating | 169 | 165 | 0 |
+| Missing customer_age | 195 | 189 | 0 |
+| Duplicate rows | 80 | 0 | 0 |
+| Distinct order_id | 4000 | 4000 | 4000 |
+
+### Duplicates
+
+Exact duplicate rows are removed, keeping the first copy. All 21 columns, including order_id, wereidentical, so duplicate records were removed to avoid double counting
+
+### Dates
+
+order_date is parsed with the explicit format %d-%m-%Y (DD-MM-YYYY).
+
+### Missing values
+
+- restaurant_rating: filled with the median, 4.1. The median rating of 4.1 was used to fill missing values as ratings ranged from 2.5 to 5 with only a slight skew.
+- customer_age: filled with the median, 41.0. The median age of 41 was used to fill missing values as it represents a typical age and is less affected by extreme values.
+- Trade-off: filling with one value reduces variation and can hide group differences.
+
+### High-value orders
+
+IQR fences for order_value_inr: -31.0 to 705.0. is_high_value_order flags 410 orders (10.25%), far more than the 8 injected extreme values. The 410 outliers accounted for 10.25% of total orders. Since most were genuine high-value orders, they were flagged and retained to avoid losing useful data.
+
+### Known data limitation
+
+The synthetic orders do not always follow the policy handbook. For example, ORD003542 is a Cash on Delivery order worth INR 8,303, above the INR 2,000 cash cap in policy P06. It is kept as it is and reported here.

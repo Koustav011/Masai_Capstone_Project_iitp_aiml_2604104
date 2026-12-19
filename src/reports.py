@@ -1,17 +1,12 @@
 """Write the Markdown reports in docs/."""
-from src.data import read_orders, audit_orders, to_markdown_table
+from src.data import read_orders, audit_orders, clean_orders, iqr_fences, to_markdown_table
 
 
-def write_data_audit(path="docs/data_audit.md"):
-    """Audit the raw orders and save the results as Markdown tables."""
-    raw = read_orders()
+def raw_audit_lines(raw):
+    """Markdown lines describing the raw orders before any cleaning."""
     a = audit_orders(raw)
     rows, cols = a["shape"]
-    lines = [
-        "# Data audit",
-        "",
-        "Command: `python -m src.reports`",
-        "",
+    return [
         "## Raw orders (data/raw/orders.csv, before any cleaning)",
         "",
         f"- Shape: {rows} rows x {cols} columns",
@@ -28,6 +23,69 @@ def write_data_audit(path="docs/data_audit.md"):
         to_markdown_table(a["describe"].T),
         "",
     ]
+
+
+def cleaning_lines(raw):
+    """Markdown lines showing what clean_orders changed and why."""
+    unique = raw.drop_duplicates()
+    clean = clean_orders(raw)
+    low, high = iqr_fences(unique["order_value_inr"])
+    rating_median = unique["restaurant_rating"].median()
+    age_median = unique["customer_age"].median()
+    n_flag = int(clean["is_high_value_order"].sum())
+    return [
+        "## Cleaning (src/data.py: clean_orders)",
+        "",
+        "| Check | Raw | After removing exact duplicates | Cleaned |",
+        "|---|---|---|---|",
+        f"| Rows | {len(raw)} | {len(unique)} | {len(clean)} |",
+        f"| Missing restaurant_rating | {raw['restaurant_rating'].isna().sum()} | "
+        f"{unique['restaurant_rating'].isna().sum()} | {clean['restaurant_rating'].isna().sum()} |",
+        f"| Missing customer_age | {raw['customer_age'].isna().sum()} | "
+        f"{unique['customer_age'].isna().sum()} | {clean['customer_age'].isna().sum()} |",
+        f"| Duplicate rows | {raw.duplicated().sum()} | 0 | 0 |",
+        f"| Distinct order_id | {raw['order_id'].nunique()} | {unique['order_id'].nunique()} | "
+        f"{clean['order_id'].nunique()} |",
+        "",
+        "### Duplicates",
+        "",
+        "Exact duplicate rows are removed, keeping the first copy. "
+        "All 21 columns, including order_id, wereidentical, so duplicate records were removed to avoid double counting",
+        "",
+        "### Dates",
+        "",
+        "order_date is parsed with the explicit format %d-%m-%Y (DD-MM-YYYY).",
+        "",
+        "### Missing values",
+        "",
+        f"- restaurant_rating: filled with the median, {rating_median}. "
+        "The median rating of 4.1 was used to fill missing values as ratings ranged from 2.5 to 5 with only a slight skew.",
+        f"- customer_age: filled with the median, {age_median}. "
+        "The median age of 41 was used to fill missing values as it represents a typical age and is less affected by extreme values.",
+        "- Trade-off: filling with one value reduces variation and can hide group differences.",
+        "",
+        "### High-value orders",
+        "",
+        f"IQR fences for order_value_inr: {low:.1f} to {high:.1f}. "
+        f"is_high_value_order flags {n_flag} orders ({100 * n_flag / len(clean):.2f}%), "
+        "far more than the 8 injected extreme values. "
+        "The 410 outliers accounted for 10.25% of total orders. Since most were genuine high-value orders, they were flagged and retained to avoid losing useful data.",
+        "",
+        "### Known data limitation",
+        "",
+        "The synthetic orders do not always follow the policy handbook. For example, "
+        "ORD003542 is a Cash on Delivery order worth INR 8,303, above the INR 2,000 cash cap "
+        "in policy P06. It is kept as it is and reported here.",
+        "",
+    ]
+
+
+def write_data_audit(path="docs/data_audit.md"):
+    """Audit the raw orders, describe the cleaning and save docs/data_audit.md."""
+    raw = read_orders()
+    lines = ["# Data audit", "", "Command: `python -m src.reports`", ""]
+    lines += raw_audit_lines(raw)
+    lines += cleaning_lines(raw)
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
