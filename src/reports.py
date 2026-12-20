@@ -185,12 +185,35 @@ def split_baseline_lines():
         "",
     ]
 
+def model_comparison_lines():
+    """Markdown lines for Part B task 4 (random forest, XGBoost and 5-fold CV)."""
+    from src.train import split_data, compare_models
+    train, test = split_data()
+    table, fitted = compare_models(train, test)
+    oob = fitted["Random forest"].oob_score_
+    cols = ["train_auc", "cv_auc_mean", "cv_auc_std", "gap", "precision", "recall", "f1", "roc_auc"]
+    return [
+        "## B4. Random forest, XGBoost and 5-fold cross-validation",
+        "",
+        "5-fold stratified CV on the training part (ROC AUC), then test metrics at threshold 0.5. "
+        "gap = train AUC minus CV AUC.",
+        "",
+        to_markdown_table(table[cols].astype(float).round(4)),
+        "",
+        f"Random forest out-of-bag accuracy: {oob:.4f}.",
+        "",
+        "Random Forest and XGBoost showed signs of overfitting as both scored nearly 1.0 on training data but had much lower cross-validation scores, with a gap of around 0.27. Logistic Regression performed better with the highest CV AUC of 0.763 and the smallest gap of 0.028.",
+        "",
+    ]
+
+
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
     lines = ["# Modelling report (Part B)", "", "Command: `python -c \"from src.reports import "
              "write_modelling_report; write_modelling_report()\"`", ""]
     lines += segment_lines()
     lines += split_baseline_lines()
+    lines += model_comparison_lines()
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)

@@ -47,3 +47,17 @@ Logistic regression (StandardScaler fitted on the training part only, inside a p
 | Refund | FN = 66 | TP = 19 |
 
 Precision 0.9048, recall 0.2235, F1 0.3585, ROC AUC 0.7900.
+
+## B4. Random forest, XGBoost and 5-fold cross-validation
+
+5-fold stratified CV on the training part (ROC AUC), then test metrics at threshold 0.5. gap = train AUC minus CV AUC.
+
+| | train_auc | cv_auc_mean | cv_auc_std | gap | precision | recall | f1 | roc_auc |
+|---|---|---|---|---|---|---|---|---|
+| Logistic regression | 0.791 | 0.763 | 0.028 | 0.028 | 0.905 | 0.224 | 0.358 | 0.79 |
+| Random forest | 1.0 | 0.738 | 0.017 | 0.262 | 0.889 | 0.188 | 0.311 | 0.736 |
+| XGBoost | 1.0 | 0.717 | 0.015 | 0.283 | 0.75 | 0.212 | 0.33 | 0.712 |
+
+Random forest out-of-bag accuracy: 0.9038.
+
+Random Forest and XGBoost showed signs of overfitting as both scored nearly 1.0 on training data but had much lower cross-validation scores, with a gap of around 0.27. Logistic Regression performed better with the highest CV AUC of 0.763 and the smallest gap of 0.028.

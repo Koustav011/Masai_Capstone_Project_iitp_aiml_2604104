@@ -82,3 +82,45 @@ if __name__ == "__main__":
     acc, logit_metrics, _ = run_baselines(train, test)
     print("Always-no-refund accuracy:", round(acc, 5))
     print("Logistic regression:", {k: round(float(v), 6) for k, v in logit_metrics.items()})
+
+
+    # ---------------------------------------------------------------- B4 ensembles + CV
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from xgboost import XGBClassifier
+
+CV = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+
+
+def candidate_models():
+    """The three untuned models compared in B4."""
+    return {
+        "Logistic regression": logistic_model(),
+        "Random forest": RandomForestClassifier(n_estimators=300, oob_score=True,
+                                                random_state=42, n_jobs=-1),
+        "XGBoost": XGBClassifier(n_estimators=300, max_depth=4, learning_rate=0.1,
+                                 eval_metric="logloss", random_state=42, n_jobs=-1),
+    }
+
+
+def compare_models(train, test):
+    """5-fold CV on the training part plus test metrics at threshold 0.5 for every model."""
+    X_train, y_train = model_inputs(train), train[TARGET]
+    X_test, y_test = model_inputs(test), test[TARGET]
+    rows, fitted = {}, {}
+    for name, model in candidate_models().items():
+        cv = cross_validate(model, X_train, y_train, cv=CV, scoring="roc_auc",
+                            return_train_score=True)
+        model.fit(X_train, y_train)
+        prob = model.predict_proba(X_test)[:, 1]
+        row = {"train_auc": cv["train_score"].mean(), "cv_auc_mean": cv["test_score"].mean(),
+               "cv_auc_std": cv["test_score"].std()}
+        row["gap"] = row["train_auc"] - row["cv_auc_mean"]
+        row.update(test_metrics(y_test, prob))
+        rows[name], fitted[name] = row, model
+    return pd.DataFrame(rows).T, fitted
+
+
+if __name__ == "__main__":
+    table, _ = compare_models(train, test)
+    print(table.round(4).to_string())
