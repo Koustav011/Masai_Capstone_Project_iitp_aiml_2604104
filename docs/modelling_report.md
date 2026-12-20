@@ -14,8 +14,7 @@ Inputs per customer (1,048 customers): orders_last_90d, avg_order_value_inr, cus
 | 5 | 305.233 | 0.578 |
 | 6 | 260.35 | 0.492 |
 
-K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582.Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement.The three groups represent new and occasional customers, regular customers and customers who place high-value orders.
-
+K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582. Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement. The three groups represent new and occasional customers, regular customers and customers who place high-value orders.
 ### Segment profiles
 
 | | customers | mean_orders_last_90d | mean_avg_order_value_inr | mean_customer_tenure_days | orders | refunds | refund_rate_pct |
@@ -37,7 +36,7 @@ Refund rates describe the segments after fitting; refund_requested was not a clu
 
 ## B3. Baselines
 
-Always predicting no refund gives test accuracy 0.89375 but catches 0 of the 85 refund requests. WRITE TWO SENTENCES: why is accuracy a poor measure for this problem?
+Always predicting no refund gives test accuracy 0.89375 but catches 0 of the 85 refund requests. About 89% of orders have no refund requests, so a model that always predicts no refund can still achieve high accuracy. However, it would miss all 85 refund requests, making accuracy alone a poor measure of model performance.
 
 Logistic regression (StandardScaler fitted on the training part only, inside a pipeline), test set, threshold 0.5:
 

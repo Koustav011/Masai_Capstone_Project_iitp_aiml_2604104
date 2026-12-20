@@ -141,9 +141,7 @@ def segment_lines():
         "",
         to_markdown_table(k_table.round(4)),
         "",
-        "K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582."
-        "Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement."
-        "The three groups represent new and occasional customers, regular customers and customers who place high-value orders.",
+        "K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582. Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement. The three groups represent new and occasional customers, regular customers and customers who place high-value orders."
         "",
         "### Segment profiles",
         "",
@@ -170,7 +168,7 @@ def split_baseline_lines():
         "",
         f"Always predicting no refund gives test accuracy {acc:.5f} but catches 0 of the "
         f"{int(m['FN'] + m['TP'])} refund requests. "
-        "WRITE TWO SENTENCES: why is accuracy a poor measure for this problem?",
+        "About 89% of orders have no refund requests, so a model that always predicts no refund can still achieve high accuracy. However, it would miss all 85 refund requests, making accuracy alone a poor measure of model performance.",
         "",
         "Logistic regression (StandardScaler fitted on the training part only, inside a pipeline), "
         "test set, threshold 0.5:",
