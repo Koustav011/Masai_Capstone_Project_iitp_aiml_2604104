@@ -136,3 +136,28 @@ Random forest (untuned, 300 trees): top 10 features by impurity importance, with
 | promised_eta_min | 0.046 | -0.006 | 0.009 |
 
 Delivery delay and restaurant rating were the most important factors, as customers are more likely to request refunds for late deliveries or poor service. Order value, distance and customer tenure ranked high, but shuffling their values had little effect on the model's performance.
+
+## B8. Fairness check (city_tier)
+
+Champion on the test set at `RISK_THRESHOLD = 0.2`.
+
+| | test_orders | refunds | flagged_pct | recall | precision |
+|---|---|---|---|---|---|
+| Metro | 634.0 | 67.0 | 10.095 | 0.448 | 0.469 |
+| Tier-2 | 166.0 | 18.0 | 16.265 | 0.5 | 0.333 |
+
+- Demographic parity gap (share flagged as risky): 6.17 percentage points.
+- Equalized odds: recall gap 0.0522, precision gap 0.1354.
+
+The 6.2 percentage point gap may be reasonable because Tier-2 orders have longer delivery delays on average. However, there were only 18 refund requests in Tier-2 cities, so even a few orders can change the results. If the gap becomes too large, I would check the data for bias and retrain the model if needed.
+
+## B9. Versioning
+
+`models/model_v1.pkl` is the untuned logistic regression baseline and `models/model_v2.pkl` is the champion. Both are saved with joblib together with their input columns, and `load_model("v1")` / `load_model("v2")` in `src/predict.py` load them.
+
+| | file | model | training data | key hyperparameters | test ROC AUC | test F1 @0.5 | date |
+|---|---|---|---|---|---|---|---|
+| v1 | models/model_v1.pkl | Logistic regression (untuned) | orders_model.csv (80% train split) | C=1.0 | 0.79 | 0.358 | 2026-12-20 |
+| v2 | models/model_v2.pkl | Tuned XGBoost | orders_model.csv (80% train split) | max_depth=4, learning_rate=0.0188, n_estimators=120, subsample=0.7802, colsample_bytree=0.837, min_child_weight=7 | 0.781 | 0.33 | 2026-12-20 |
+
+v2 is served with RISK_THRESHOLD = 0.2 (see src/predict.py).

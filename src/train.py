@@ -188,12 +188,14 @@ def threshold_table(y_true, prob):
     cols = ["threshold", "TP", "FP", "FN", "TN", "precision", "recall", "f1", "cost_inr"]
     return pd.DataFrame(rows)[cols]
 
-
 def save_risk_threshold(value, path="src/predict.py"):
-    """Write RISK_THRESHOLD into src/predict.py so the app uses the cheapest threshold."""
+    """Update the RISK_THRESHOLD line in src/predict.py and keep the rest of the file."""
+    with open(path, encoding="utf-8") as f:
+        lines = f.read().splitlines()
+    lines = [f"RISK_THRESHOLD = {value}" if line.startswith("RISK_THRESHOLD =") else line
+             for line in lines]
     with open(path, "w", encoding="utf-8") as f:
-        f.write('"""Settings and helpers used to score new orders (more is added in B9)."""\n\n')
-        f.write(f"RISK_THRESHOLD = {value}\n")
+        f.write("\n".join(lines) + "\n")
 
 
 if __name__ == "__main__":
@@ -265,3 +267,47 @@ if __name__ == "__main__":
     gap = (fair.loc["Metro"] - fair.loc["Tier-2"]).abs()
     print("Parity gap (flagged %, points):", round(gap["flagged_pct"], 2))
     print("Recall gap:", round(gap["recall"], 4), " Precision gap:", round(gap["precision"], 4))
+
+
+    # ---------------------------------------------------------------- B9 versioning
+import datetime as dt
+
+import joblib
+
+from src.data import to_markdown_table
+
+
+def save_models(train, test, champion_name, champion_model, threshold):
+    """Save v1 (untuned logistic regression) and v2 (champion) and write models/model_registry.md."""
+    X_train, y_train = model_inputs(train), train[TARGET]
+    X_test, y_test = model_inputs(test), test[TARGET]
+    v1 = logistic_model().fit(X_train, y_train)
+    today = dt.date.today().isoformat()
+    rows = []
+    for version, name, model in [("v1", "Logistic regression (untuned)", v1),
+                                 ("v2", champion_name, champion_model)]:
+        joblib.dump({"model": model, "columns": list(X_train.columns), "name": name},
+                    f"models/model_{version}.pkl")
+        m = test_metrics(y_test, model.predict_proba(X_test)[:, 1])
+        params = model.get_params()
+        keys = ["logisticregression__C", "max_depth", "learning_rate", "n_estimators",
+                "subsample", "colsample_bytree", "min_child_weight"]
+        key_params = ", ".join(f"{k.split('__')[-1]}={round(params[k], 4)}"
+                               for k in keys if params.get(k) is not None)
+        rows.append({"version": version, "file": f"models/model_{version}.pkl", "model": name,
+                     "training data": "orders_model.csv (80% train split)",
+                     "key hyperparameters": key_params,
+                     "test ROC AUC": round(m["roc_auc"], 4), "test F1 @0.5": round(m["f1"], 4),
+                     "date": today})
+    registry = pd.DataFrame(rows).set_index("version")
+    with open("models/model_registry.md", "w", encoding="utf-8") as f:
+        f.write("# Model registry\n\n" + to_markdown_table(registry) + "\n\n"
+                f"v2 is served with RISK_THRESHOLD = {threshold} (see src/predict.py).\n")
+    return registry
+
+
+if __name__ == "__main__":
+    print(save_models(train, test, champion_name, champion_model, best).to_string())
+    from src.predict import refund_risk
+    prob, flag = refund_risk(model_inputs(test).head(5))
+    print("v2 check on 5 test orders:", prob.round(3), flag)

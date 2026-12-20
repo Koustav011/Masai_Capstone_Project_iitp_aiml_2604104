@@ -307,6 +307,21 @@ def fairness_lines(champion_model):
         "",
     ]
 
+def versioning_lines():
+    """Markdown lines for Part B task 9 (model versions), read from models/model_registry.md."""
+    with open("models/model_registry.md", encoding="utf-8") as f:
+        registry = f.read().replace("# Model registry", "").strip()
+    return [
+        "## B9. Versioning",
+        "",
+        "`models/model_v1.pkl` is the untuned logistic regression baseline and `models/model_v2.pkl` "
+        "is the champion. Both are saved with joblib together with their input columns, and "
+        "`load_model(\"v1\")` / `load_model(\"v2\")` in `src/predict.py` load them.",
+        "",
+        registry,
+        "",
+    ]
+
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
@@ -319,6 +334,8 @@ def write_modelling_report(path="docs/modelling_report.md"):
     lines += tune_lines
     lines += threshold_lines(champion_model)
     lines += interpretation_lines()
+    lines += fairness_lines(champion_model)
+    lines += versioning_lines()
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
