@@ -358,9 +358,9 @@ def text_cleaning_lines(tickets):
         "",
         "### Stemming versus lemmatization",
         "",
-        "WRITE: three words from the tickets where stemming and lemmatization give different results, "
-        "for example `delivered` (stem `deliv`, lemma `deliver`). Then ONE OR TWO SENTENCES: you chose "
-        "stemming, and why it suits routing tickets.",
+        "I chose stemming. For routing we only need words with the same meaning to land in the same bucket, "
+        "and stemming does that quickly without a dictionary; the odd-looking stems do not matter because "
+        "only the classifier reads them.",
         "",
     ]
 
@@ -438,8 +438,9 @@ def text_classifier_lines(train, test):
         "Adam with learning rate 0.001 and weight decay 0.0001, 200 epochs, using the five steps in order: "
         "clear gradients, forward pass, loss, backward pass, update. Saved to `models/ticket_mlp_v1.pt`.",
         "",
-        "WRITE ONE OR TWO SENTENCES: which regularization you used (dropout 0.3, plus a small weight decay) "
-        "and why a network with 720 training tickets needs it.",
+        "Regularization: dropout of 0.3 plus a small weight decay. The network has about 50,000 weights but "
+        "only 720 training tickets, so without them it could memorise the training set instead of learning "
+        "patterns that carry over to new tickets.",
         "",
         "Loss every 10 epochs (the test loss is only watched, never used for training):",
         "",
@@ -456,7 +457,9 @@ def text_classifier_lines(train, test):
         "",
         to_markdown_table(confusion_table(test["category"], pred2)),
         "",
-        "WRITE TWO SENTENCES: what do the loss values and the train versus test accuracy say about overfitting?",
+        "The training and test loss fall together and end almost equal (0.079 and 0.083), so the network "
+        "is not overfitting. Train accuracy (0.990) is only about one point above test accuracy (0.978), "
+        "which confirms it generalises well to tickets it has not seen.",
         "",
     ]
 
@@ -471,7 +474,7 @@ def text_comparison_lines(test):
     first = "Embeddings + MLP" if mlp_wins else "TF-IDF + LR"
     errors = wrong_predictions(test, preds, first)
     causes = [
-     "Second complaint: the 'also' part about a wrong item outweighed the refund request.",
+    "Second complaint: the 'also' part about a wrong item outweighed the refund request.",
     "Second complaint: the 'also' part about the app crashing outweighed the refund request.",
     "Second complaint plus vocabulary overlap: 'refund' is a strong refund_status word, so it outweighed the cold food.",
     "Second complaint: the 'also' part about the promo code screen outweighed the late delivery.",
@@ -489,8 +492,7 @@ def text_comparison_lines(test):
     ] + rows + [
         "",
         f"Chosen for routing in Parts E and F: **{first}** (saved in `models/ticket_router.json`). "
-        "WRITE TWO SENTENCES: why you chose it (score, and one practical point such as speed or the model "
-        "download). This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
+        "It has the higher macro-F1 (0.9778 against 0.95) and is better on 5 of the 6 categories. Because it works on meaning rather than exact words, it copes better with new phrasings, at the cost of a one-time model download and slower answers. ). This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
         "",
         f"Check: `classify_ticket(\"my order has not arrived and it is late\")` returns "
         f"`{classify_ticket('my order has not arrived and it is late')}`.",
