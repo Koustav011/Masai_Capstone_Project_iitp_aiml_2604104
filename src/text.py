@@ -1,4 +1,5 @@
 """Part C: ticket text cleaning, Bag of Words / TF-IDF, two ticket classifiers and classify_ticket."""
+import json
 import math
 import re
 import string
@@ -17,6 +18,7 @@ TFIDF_MODEL = "models/ticket_tfidf_v1.pkl"
 MLP_MODEL = "models/ticket_mlp_v1.pt"
 EMBED_MODEL = "all-MiniLM-L6-v2"
 EMBED_DIM = 384
+ROUTER = "models/ticket_router.json"
 RS = 42
 CATEGORIES = ["late_delivery", "wrong_or_missing_item", "payment_failure", "refund_status",
               "food_quality", "app_or_account"]
@@ -162,19 +164,75 @@ def train_mlp(train, test, epochs=200, lr=1e-3, weight_decay=1e-4):
     torch.save(net.state_dict(), MLP_MODEL)
     return pd.DataFrame(rows), pred, train_acc, test_acc
 
+# ---------------------------------------------------------------- C6 compare, errors and classify_ticket
+def mlp_probabilities(texts):
+    """Softmax probabilities from the saved network for a list of tickets (rows follow CATEGORIES)."""
+    import torch
+    net = build_mlp()
+    net.load_state_dict(torch.load(MLP_MODEL, map_location="cpu"))
+    net.eval()
+    with torch.no_grad():
+        logits = net(torch.tensor(embed(texts), dtype=torch.float32))
+        return torch.softmax(logits, dim=1).numpy()
+
+
+def tfidf_probabilities(texts):
+    """Probabilities from the saved TF-IDF pipeline, with columns put in CATEGORIES order."""
+    pipe = joblib.load(TFIDF_MODEL)
+    prob = pipe.predict_proba(list(texts))
+    order = [list(pipe.classes_).index(c) for c in CATEGORIES]
+    return prob[:, order]
+
+
+def compare_classifiers(test):
+    """Per-class F1 and macro-F1 of both saved classifiers on the test set, plus their predictions."""
+    preds = {"TF-IDF + LR": [CATEGORIES[i] for i in tfidf_probabilities(test["ticket_text"]).argmax(axis=1)],
+             "Embeddings + MLP": [CATEGORIES[i] for i in mlp_probabilities(test["ticket_text"]).argmax(axis=1)]}
+    table = {}
+    for name, pred in preds.items():
+        per_class, macro_f1 = per_class_metrics(test["category"], pred)
+        table[name] = list(per_class["f1-score"]) + [macro_f1]
+    return pd.DataFrame(table, index=CATEGORIES + ["macro-F1"]), preds
+
+
+def wrong_predictions(test, preds, first, limit=6):
+    """Distinct wrong test tickets: the `first` classifier's errors, then the other one's."""
+    rows = []
+    for name in [first] + [n for n in preds if n != first]:
+        for text, true, pred in zip(test["ticket_text"], test["category"], preds[name]):
+            if true != pred and text not in [r["ticket_text"] for r in rows] and len(rows) < limit:
+                rows.append({"classifier": name, "ticket_text": text, "true": true, "predicted": pred})
+    return pd.DataFrame(rows)
+
+
+def save_router(chosen):
+    """Record which classifier classify_ticket uses ("mlp" or "tfidf")."""
+    with open(ROUTER, "w", encoding="utf-8") as f:
+        json.dump({"chosen": chosen}, f)
+
+
+def classify_ticket(text):
+    """Return (category, confidence) for one ticket using the chosen classifier."""
+    with open(ROUTER, encoding="utf-8") as f:
+        chosen = json.load(f)["chosen"]
+    prob = mlp_probabilities([text])[0] if chosen == "mlp" else tfidf_probabilities([text])[0]
+    i = int(prob.argmax())
+    return CATEGORIES[i], float(prob[i])
+
 
 def read_tickets_raw():
     return pd.read_csv(RAW_TICKETS)
 
 
 if __name__ == "__main__":
-    from src.text import read_tickets_raw, split_tickets, train_mlp, per_class_metrics, confusion_table
     tickets = read_tickets_raw()
     train, test = split_tickets(tickets)
-    losses, pred, train_acc, test_acc = train_mlp(train, test)
-    print(losses.round(4).to_string(index=False))
-    print("Train accuracy:", round(train_acc, 4), " Test accuracy:", round(test_acc, 4))
-    table, macro_f1 = per_class_metrics(test["category"], pred)
-    print(table.round(4).to_string())
-    print("Macro-F1:", round(macro_f1, 4))
-    print(confusion_table(test["category"], pred).to_string())
+    comparison, preds = compare_classifiers(test)
+    print(comparison.round(4).to_string())
+    chosen = "mlp" if comparison.loc["macro-F1", "Embeddings + MLP"] > comparison.loc["macro-F1", "TF-IDF + LR"] else "tfidf"
+    save_router(chosen)
+    print("Chosen:", chosen)
+    first = "Embeddings + MLP" if chosen == "mlp" else "TF-IDF + LR"
+    pd.set_option("display.max_colwidth", 90)
+    print(wrong_predictions(test, preds, first).to_string(index=False))
+    print(classify_ticket("my order has not arrived and it is late"))
