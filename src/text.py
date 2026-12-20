@@ -1,10 +1,11 @@
 """Part C: ticket text cleaning, Bag of Words / TF-IDF, two ticket classifiers and classify_ticket."""
+import math
 import re
 import string
 
 import pandas as pd
 from nltk.stem import PorterStemmer
-from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer, TfidfVectorizer
 
 RAW_TICKETS = "data/raw/tickets.csv"
 RS = 42
@@ -41,6 +42,34 @@ def light_clean(s):
     """Cleaned words joined back into one sentence (not stemmed), used for sentence embeddings."""
     return " ".join(clean_text(s))
 
+# ---------------------------------------------------------------- C2 Bag of Words and TF-IDF
+def identity(tokens):
+    """The tickets are already split into words, so the vectorisers use them as they are."""
+    return tokens
+
+
+def matrix_summary(prepped):
+    """Vocabulary size, shape and % of zero cells of the Bag-of-Words and TF-IDF matrices."""
+    bow = CountVectorizer(analyzer=identity).fit(prepped)
+    tfidf = TfidfVectorizer(analyzer=identity).fit(prepped)
+    rows = {}
+    for name, vec in [("Bag of Words", bow), ("TF-IDF", tfidf)]:
+        m = vec.transform(prepped)
+        rows[name] = {"shape": str(m.shape),
+                      "zero_cells_pct": round(100 * (1 - m.nnz / (m.shape[0] * m.shape[1])), 2)}
+    return len(bow.vocabulary_), pd.DataFrame(rows).T
+
+
+def tfidf_manual(corpus, doc_index, term):
+    """TF-IDF of term in corpus[doc_index]. corpus is a list of word lists.
+    TF = count of term in the document / total terms in the document.
+    IDF = log(total documents / documents containing the term), natural log."""
+    doc = corpus[doc_index]
+    tf = doc.count(term) / len(doc) if doc else 0.0
+    docs_with_term = sum(1 for d in corpus if term in d)
+    idf = math.log(len(corpus) / docs_with_term) if docs_with_term else 0.0
+    return tf * idf
+
 
 def read_tickets_raw():
     return pd.read_csv(RAW_TICKETS)
@@ -48,12 +77,15 @@ def read_tickets_raw():
 
 if __name__ == "__main__":
     tickets = read_tickets_raw()
-    joined = " ".join(" ".join(clean_text(t)) for t in tickets["ticket_text"])
-    leftover = re.findall(r"https?|www|@|#|ord\d|[0-9]|[%s]" % re.escape(string.punctuation), joined)
-    print("Tickets checked:", len(tickets), " Leftover bad characters:", len(leftover))
-    sample = tickets["ticket_text"][tickets["ticket_text"].str.contains(r"#|@|http", regex=True)].head(3)
-    for t in sample:
-        print("ORIGINAL:  ", t)
-        print("CLEAN:     ", " ".join(clean_text(t)))
-        print("PREPROCESS:", " ".join(preprocess(t)))
-        print()
+    prepped = [preprocess(t) for t in tickets["ticket_text"]]
+    vocab, summary = matrix_summary(prepped)
+    print("Vocabulary size:", vocab)
+    print(summary.to_string())
+    doc_i = next(i for i, p in enumerate(prepped) if "refund" in p)
+    doc = prepped[doc_i]
+    print("Ticket row", doc_i, ":", tickets["ticket_text"][doc_i])
+    print("Words:", doc)
+    print("tfidf_manual(refund) =", round(tfidf_manual(prepped, doc_i, "refund"), 6))
+    top = sorted({w: tfidf_manual(prepped, doc_i, w) for w in set(doc)}.items(), key=lambda kv: -kv[1])[:5]
+    for w, v in top:
+        print(f"  {w:<10} {v:.6f}")
