@@ -498,7 +498,7 @@ def text_comparison_lines(test):
     ] + rows + [
         "",
         f"Chosen for routing in Parts E and F: **{first}** (saved in `models/ticket_router.json`). "
-        "It has the higher macro-F1 (0.9778 against 0.95) and is better on 5 of the 6 categories. Because it works on meaning rather than exact words, it copes better with new phrasings, at the cost of a one-time model download and slower answers. ). This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
+        "It has the higher macro-F1 (0.9778 against 0.95) and is better on all 6 categories. Because it works on meaning rather than exact words, it copes better with new phrasings, at the cost of a one-time model download and slower answers. This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
         "",
         f"Check: `classify_ticket(\"my order has not arrived and it is late\")` returns "
         f"`{classify_ticket('my order has not arrived and it is late')}`.",
