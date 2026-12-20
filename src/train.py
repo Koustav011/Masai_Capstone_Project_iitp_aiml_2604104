@@ -124,3 +124,49 @@ def compare_models(train, test):
 if __name__ == "__main__":
     table, _ = compare_models(train, test)
     print(table.round(4).to_string())
+
+
+    # ---------------------------------------------------------------- B5 tuning
+from scipy.stats import randint, uniform
+from sklearn.model_selection import GridSearchCV, RandomizedSearchCV, cross_val_score
+
+TUNING_SCORING = "average_precision"
+RF_GRID = {"max_depth": [4, 8, 12], "min_samples_leaf": [1, 5, 20]}
+XGB_SPACE = {"max_depth": randint(2, 7), "learning_rate": uniform(0.01, 0.19),
+             "n_estimators": randint(100, 501), "subsample": uniform(0.6, 0.4),
+             "colsample_bytree": uniform(0.6, 0.4), "min_child_weight": randint(1, 11)}
+N_ITER = 20
+
+
+def tune_models(train, test):
+    """Grid search for random forest, random search for XGBoost, both scored on average precision."""
+    X_train, y_train = model_inputs(train), train[TARGET]
+    X_test, y_test = model_inputs(test), test[TARGET]
+    grid = GridSearchCV(RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=-1),
+                        RF_GRID, scoring=TUNING_SCORING, cv=CV).fit(X_train, y_train)
+    rand = RandomizedSearchCV(XGBClassifier(eval_metric="logloss", random_state=42, n_jobs=-1),
+                              XGB_SPACE, n_iter=N_ITER, scoring=TUNING_SCORING, cv=CV,
+                              random_state=42).fit(X_train, y_train)
+    logit = logistic_model().fit(X_train, y_train)
+    logit_cv = cross_val_score(logistic_model(), X_train, y_train, cv=CV,
+                               scoring=TUNING_SCORING).mean()
+    candidates = {"Tuned random forest": (grid.best_estimator_, grid.best_score_),
+                  "Tuned XGBoost": (rand.best_estimator_, rand.best_score_),
+                  "Logistic regression (untuned)": (logit, logit_cv)}
+    rows = {}
+    for name, (model, cv_score) in candidates.items():
+        row = {"cv_avg_precision": cv_score}
+        row.update(test_metrics(y_test, model.predict_proba(X_test)[:, 1]))
+        rows[name] = row
+    table = pd.DataFrame(rows).T
+    champion = table.loc[["Tuned random forest", "Tuned XGBoost"], "cv_avg_precision"].astype(float).idxmax()
+    return table, grid, rand, champion, candidates[champion][0]
+
+
+if __name__ == "__main__":
+    tune_table, grid, rand, champion_name, _ = tune_models(train, test)
+    print("Random forest best_params_:", grid.best_params_)
+    print("XGBoost best_params_:", {k: round(float(v), 4) if isinstance(v, float) else v
+                                    for k, v in rand.best_params_.items()})
+    print(tune_table.round(4).to_string())
+    print("Champion:", champion_name)

@@ -61,3 +61,24 @@ Precision 0.9048, recall 0.2235, F1 0.3585, ROC AUC 0.7900.
 Random forest out-of-bag accuracy: 0.9038.
 
 Random Forest and XGBoost showed signs of overfitting as both scored nearly 1.0 on training data but had much lower cross-validation scores, with a gap of around 0.27. Logistic Regression performed better with the highest CV AUC of 0.763 and the smallest gap of 0.028.
+
+## B5. Tuning
+
+Both searches use 5-fold stratified CV on the training part, scored on `average_precision`.
+
+- Random forest, GridSearchCV over {'max_depth': [4, 8, 12], 'min_samples_leaf': [1, 5, 20]}: 9 combinations.
+- XGBoost, RandomizedSearchCV with n_iter=20: 20 combinations.
+
+Random forest best_params_: `{'max_depth': 8, 'min_samples_leaf': 20}`
+
+XGBoost best_params_: `{'colsample_bytree': 0.837, 'learning_rate': 0.0188, 'max_depth': 4, 'min_child_weight': 7, 'n_estimators': 120, 'subsample': 0.7802}`
+
+| | cv_avg_precision | precision | recall | f1 | roc_auc |
+|---|---|---|---|---|---|
+| Tuned random forest | 0.4 | 1.0 | 0.176 | 0.3 | 0.785 |
+| Tuned XGBoost | 0.405 | 0.944 | 0.2 | 0.33 | 0.781 |
+| Logistic regression (untuned) | 0.41 | 0.905 | 0.224 | 0.358 | 0.79 |
+
+Champion: **Tuned XGBoost** (highest CV average precision of the two tuned models; test numbers were not used to choose).
+
+Average precision was used because refund requests are less common, and accuracy alone can be misleading. Tuned XGBoost was selected as the best of the two tuned models, but its test AUC was slightly lower than that of untuned Logistic Regression.

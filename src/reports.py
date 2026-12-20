@@ -206,6 +206,35 @@ def model_comparison_lines():
         "",
     ]
 
+def tuning_lines():
+    """Markdown lines for Part B task 5 (tuning and champion)."""
+    from src.train import split_data, tune_models, RF_GRID, N_ITER, TUNING_SCORING
+    train, test = split_data()
+    table, grid, rand, champion, _ = tune_models(train, test)
+    xgb_params = {k: round(float(v), 4) if isinstance(v, float) else v
+                  for k, v in rand.best_params_.items()}
+    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
+    return [
+        "## B5. Tuning",
+        "",
+        f"Both searches use 5-fold stratified CV on the training part, scored on `{TUNING_SCORING}`.",
+        "",
+        f"- Random forest, GridSearchCV over {RF_GRID}: {len(grid.cv_results_['params'])} combinations.",
+        f"- XGBoost, RandomizedSearchCV with n_iter={N_ITER}: {N_ITER} combinations.",
+        "",
+        f"Random forest best_params_: `{grid.best_params_}`",
+        "",
+        f"XGBoost best_params_: `{xgb_params}`",
+        "",
+        to_markdown_table(table[cols].astype(float).round(4)),
+        "",
+        f"Champion: **{champion}** (highest CV average precision of the two tuned models; "
+        "test numbers were not used to choose).",
+        "",
+        "Average precision was used because refund requests are less common, and accuracy alone can be misleading. Tuned XGBoost was selected as the best of the two tuned models, but its test AUC was slightly lower than that of untuned Logistic Regression.",
+        "",
+    ]
+
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
@@ -214,6 +243,7 @@ def write_modelling_report(path="docs/modelling_report.md"):
     lines += segment_lines()
     lines += split_baseline_lines()
     lines += model_comparison_lines()
+    lines += tuning_lines()    
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
