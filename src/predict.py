@@ -18,15 +18,16 @@ def refund_risk(orders, version="v2"):
 
 # ---------------------------------------------------------------- F3 real-time and batch prediction
 def prepare_orders(clean_orders):
-    """Cleaned orders -> model-ready rows: Part A features plus the Part B segment from the saved segmenter."""
+    """Cleaned orders -> model-ready rows: Part A features plus the Part B segment looked up from customer_segments.csv."""
     import pandas as pd
     from src.features import build_features
     feats = build_features(pd.DataFrame(clean_orders))
-    seg = joblib.load("models/segmenter.pkl")
-    clusters = seg["kmeans"].predict(seg["scaler"].transform(feats[seg["columns"]]))
-    feats["segment"] = [seg["names"][c] for c in clusters]
+    segments = pd.read_csv("data/processed/customer_segments.csv")
+    feats["segment"] = feats["customer_id"].map(dict(zip(segments["customer_id"], segments["segment"])))
+    unknown = feats.loc[feats["segment"].isna(), "customer_id"].tolist()
+    if unknown:
+        raise ValueError(f"Unknown customer_id, no saved segment: {unknown[:5]}")
     return feats
-
 
 def score(clean_orders, version="v2"):
     """Refund probabilities and flags for a table of cleaned orders."""

@@ -3,7 +3,7 @@ r"""Part F: the Swiggy Care Copilot API.
 Start it from the repository root with:
     .venv\Scripts\python.exe -m uvicorn app:app --port 8000
 """
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from src.agent import run_agent
@@ -57,7 +57,10 @@ def health():
 
 @app.post("/predict-risk")
 def predict_risk(order: Order):
-    result = predict_one(order.model_dump())
+    try:
+        result = predict_one(order.model_dump())
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
     return {"order_id": result["order_id"], "refund_risk": result["refund_risk"],
             "risk_threshold": result["threshold"], "high_risk": result["high_risk"]}
 
