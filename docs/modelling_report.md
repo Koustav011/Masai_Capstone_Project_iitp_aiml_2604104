@@ -82,3 +82,18 @@ XGBoost best_params_: `{'colsample_bytree': 0.837, 'learning_rate': 0.0188, 'max
 Champion: **Tuned XGBoost** (highest CV average precision of the two tuned models; test numbers were not used to choose).
 
 Average precision was used because refund requests are less common, and accuracy alone can be misleading. Tuned XGBoost was selected as the best of the two tuned models, but its test AUC was slightly lower than that of untuned Logistic Regression.
+
+## B6. Decision threshold with a cost
+
+Champion probabilities on the test set. A false positive costs INR 15 (a check that was not needed) and a false negative costs INR 120 (a refund that was not prevented).
+
+| | TP | FP | FN | TN | precision | recall | f1 | cost_inr |
+|---|---|---|---|---|---|---|---|---|
+| 0.2 | 39.0 | 52.0 | 46.0 | 663.0 | 0.429 | 0.459 | 0.443 | 6300.0 |
+| 0.3 | 26.0 | 16.0 | 59.0 | 699.0 | 0.619 | 0.306 | 0.409 | 7320.0 |
+| 0.4 | 20.0 | 4.0 | 65.0 | 711.0 | 0.833 | 0.235 | 0.367 | 7860.0 |
+| 0.5 | 17.0 | 1.0 | 68.0 | 714.0 | 0.944 | 0.2 | 0.33 | 8175.0 |
+
+Cheapest threshold: **0.2**, saved as `RISK_THRESHOLD = 0.2` in `src/predict.py`.
+
+A threshold of 0.2 was selected because missing a refund request costs more than a false alarm, reducing the total cost from INR 8,175 to INR 6,300. However, selecting the threshold on the test data may give overly optimistic results on new orders.

@@ -213,7 +213,7 @@ def tuning_lines():
     table, grid, rand, champion, champion_model = tune_models(train, test)
     xgb_params = {k: round(float(v), 4) if isinstance(v, float) else v
                   for k, v in rand.best_params_.items()}
-    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"], champion_model
+    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
     return [
         "## B5. Tuning",
         "",
@@ -233,7 +233,7 @@ def tuning_lines():
         "",
         "Average precision was used because refund requests are less common, and accuracy alone can be misleading. Tuned XGBoost was selected as the best of the two tuned models, but its test AUC was slightly lower than that of untuned Logistic Regression.",
         "",
-    ]
+    ], champion_model
 
 def threshold_lines(champion_model):
     """Markdown lines for Part B task 6 (threshold chosen by cost)."""
