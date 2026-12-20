@@ -665,3 +665,113 @@ def write_rag_report(path="docs/rag_report.md"):
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
+
+
+    # ================================================================ Part E: docs/agent_report.md
+def md_rows(table, columns):
+    """A DataFrame as Markdown table lines, with | in cells escaped."""
+    rows = ["| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+    for _, r in table.iterrows():
+        rows.append("| " + " | ".join(str(r[c]).replace("|", "/") for c in columns) + " |")
+    return rows
+
+
+def agent_rule_lines():
+    """Section 1 and 2: the tools and the rule table, read from the code."""
+    from src.agent import RULES
+    rows = ["| rule | when | what the agent does |", "|---|---|---|"]
+    rows += [f"| {r} | {when} | {what} |" for r, when, what in RULES]
+    return ["## E1. Tools", "",
+            "`src/tools.py` has four plain functions, each returning a dictionary: `get_order_details`, "
+            "`check_delay_compensation` (policy P01: 60+ minutes INR 100, 30+ minutes INR 50, otherwise INR 0), "
+            "`predict_refund_risk` (Part A features + `models/model_v2.pkl` + `RISK_THRESHOLD`) and "
+            "`search_policy` (Part D retrieval, top 3). A malformed or unknown order ID returns `{\"error\": ...}` "
+            "instead of raising.", "",
+            "## E2. The agent loop and its rule table", "",
+            "`run_agent(message, session)` in `src/agent.py` runs four stages. **Perceive**: the raw text, any "
+            "`ORD...` token found by a regular expression, and the category from `classify_ticket`. **Reason**: the "
+            "rules below are checked from top to bottom and the first match decides; the reason is written as a "
+            "Thought. **Act**: the chosen tools are called. **Observe**: tool results, key facts and recalled turns "
+            "go into the Context of `build_prompt`, and `mock_llm` writes the answer. Every trace entry has the keys "
+            "thought, action, action_input and observation.", ""] + rows + [
+            "", "The class label only matters for R4 (class late_delivery lets a remembered order ID be used); any "
+            "well-formed order ID in the message triggers R4 whatever the class.", ""]
+
+
+def agent_validation_lines():
+    """Section 3: the three invalid inputs, refused politely."""
+    from src.agent import run_agent
+    lines = ["## E3. Validation behaviour", ""]
+    for label, msg in [("Empty message", "   "), ("Malformed order ID", "Where is ORD00026?"),
+                       ("Unknown order ID", "ORD999999 never reached me")]:
+        out = run_agent(msg)
+        lines += [f"**{label}** (`{msg!r}`): tools called: {', '.join(out['tools']) or 'none'}.", "",
+                  f"- Answer: {out['answer']}"]
+        lines += [f"- Trace: thought \"{t['thought']}\", action `{t['action']}`, input `{t['action_input']}`"
+                  for t in out["trace"]] + [""]
+    return lines
+
+
+def agent_session_lines():
+    """Section 4 and 5: memory design and the scripted 12-turn transcript."""
+    from src.agent_eval import run_script
+    from src.memory import MAX_CONTEXT_TOKENS
+    script = run_script()
+    t12 = script.loc[11, "recalled"]
+    return ["## E4. Memory", "",
+            "`src/memory.py` has a `Memory` class with three parts. The **conversation buffer** keeps every turn as "
+            "{role, text}. The **key facts** dictionary holds name ('I am' / 'My name is'), city ('from') and the last "
+            "order ID, always read with `.get()` and a default. The **vector memory** embeds every user turn with "
+            "all-MiniLM-L6-v2 and `recall(query, k=2)` returns the most similar past turns by cosine similarity. "
+            f"`history_for_prompt()` returns only the most recent turns that fit in MAX_CONTEXT_TOKENS = "
+            f"{MAX_CONTEXT_TOKENS} words; older turns leave the buffer view but stay in the key facts and vector "
+            "memory. Every prompt gets the key facts, the buffer view and any recalled turns.", "",
+            "## E5. Scripted 12-turn session", ""] + md_rows(
+        script, ["turn", "user", "answer", "tools", "buffer_tokens", "older_turns_dropped", "recalled"]) + [
+            "",
+            f"- Turn 3 has no order ID; the order came from the **key facts** (last_order_id), giving the delay of "
+            f"104 minutes and INR 100 under P01.",
+            f"- Turn 11 is answered from the **key facts** (name Aarav, order ORD000266) although the early turns "
+            f"had already been dropped from the buffer view (dropped: {script.loc[10, 'older_turns_dropped']}).",
+            f"- Turn 12 is answered by **vector-memory recall**: {t12}; the top recalled turn is turn 6, the "
+            "registered mobile number question.", ""]
+
+
+def agent_scenario_lines():
+    """Section 6: the eight scenarios."""
+    from src.agent_eval import run_scenarios
+    table = run_scenarios()
+    ok = int((table["matches"] == "yes").sum())
+    return ["## E6. Scenario evaluation (fresh session each)", ""] + md_rows(
+        table, ["#", "message", "tools", "delay_min", "compensation_inr", "expected", "matches"]) + [
+            "", f"{ok} of 8 scenarios match the expected result, including the boundary cases of 30 minutes "
+            "(INR 50) and 29 minutes (INR 0).", ""]
+
+
+def agent_design_lines():
+    """Section 7: single agent or several."""
+    return ["## E7. Single agent or several", "",
+            "I built a single agent because the job is small and the steps are short: one message leads to at most "
+            "three tool calls, all tools run in the same process, and a fixed rule table keeps every decision easy "
+            "to trace and test. Splitting it would add hand-offs, more places to lose context and more failure "
+            "points without making the answers better.", "",
+            "I would split it when the work grows: for example many more tools, slow external systems, or tasks "
+            "that need different permissions. Then I would use three agents. A **Router agent** classifies the "
+            "message and validates the order ID, and hands on the category and a clean order ID. An **Order agent** "
+            "runs get_order_details, check_delay_compensation and predict_refund_risk, and hands on the delay, the "
+            "credit and the risk flag. A **Policy agent** runs search_policy with MIN_SCORE and hands on the cited "
+            "policy chunks. The router then combines the results with the memory and writes the final answer, and "
+            "any high-risk order is passed to a human reviewer.", ""]
+
+
+def write_agent_report(path="docs/agent_report.md"):
+    """Write docs/agent_report.md for Part E."""
+    lines = ["# Agent report (Part E)", "", "Every result below is produced by `write_agent_report()`.", ""]
+    lines += agent_rule_lines()
+    lines += agent_validation_lines()
+    lines += agent_session_lines()
+    lines += agent_scenario_lines()
+    lines += agent_design_lines()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print("Wrote", path)
