@@ -301,7 +301,7 @@ def fairness_lines(champion_model):
         f"- Demographic parity gap (share flagged as risky): {gap['flagged_pct']:.2f} percentage points.",
         f"- Equalized odds: recall gap {gap['recall']:.4f}, precision gap {gap['precision']:.4f}.",
         "",
-        "The 6.2 percentage point gap may be reasonable because Tier-2 orders have longer delivery delays on average. However, there were only 18 refund requests in Tier-2 cities, so even a few orders can change the results. If the gap becomes too large, I would check the data for bias and retrain the model if needed.",
+        "Each gap was checked separately. Demographic parity gap (6.17 points): Tier-2 orders are flagged more often (16.3% vs 10.1%), which is acceptable because Tier-2 orders have longer delivery delays on average, a real refund driver. Recall gap (0.05): small, and Tier-2 recall is slightly higher (0.50 vs 0.45), so Tier-2 refund risks are not missed more often; acceptable. Precision gap (0.14): Tier-2 gets more false alarms (0.33 vs 0.47), so more Tier-2 orders get checks they do not need; acceptable for now as long as a flag only leads to a review, but it should be watched. All three gaps rest on only 18 Tier-2 refunds, so a few orders can change them; if any gap grows in monitoring, I would check the data for bias and retrain.",
         "",
     ]
 
