@@ -16,6 +16,12 @@ Every number below is printed by `write_text_report()` on `data/raw/tickets.csv`
 
 ### Stemming versus lemmatization
 
+| word | Porter stem (chosen) | WordNet lemma |
+|---|---|---|
+| delivered | deliv | deliver |
+| verification | verif | verification |
+| continue | continu | continue |
+
 I chose stemming. For routing we only need words with the same meaning to land in the same bucket, and stemming does that quickly without a dictionary; the odd-looking stems do not matter because only the classifier reads them.
 
 ## C2. Bag of Words and TF-IDF

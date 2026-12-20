@@ -9,3 +9,6 @@ scipy==1.18.1
 threadpoolctl==3.8.0
 tzdata==2026.6
 xgboost==3.4.1
+nltk==3.10.4
+sentence-transformers==6.3.0
+torch==2.16.0
