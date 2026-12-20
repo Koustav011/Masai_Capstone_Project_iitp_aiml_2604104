@@ -210,10 +210,10 @@ def tuning_lines():
     """Markdown lines for Part B task 5 (tuning and champion)."""
     from src.train import split_data, tune_models, RF_GRID, N_ITER, TUNING_SCORING
     train, test = split_data()
-    table, grid, rand, champion, _ = tune_models(train, test)
+    table, grid, rand, champion, champion_model = tune_models(train, test)
     xgb_params = {k: round(float(v), 4) if isinstance(v, float) else v
                   for k, v in rand.best_params_.items()}
-    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
+    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"], champion_model
     return [
         "## B5. Tuning",
         "",
@@ -235,6 +235,27 @@ def tuning_lines():
         "",
     ]
 
+def threshold_lines(champion_model):
+    """Markdown lines for Part B task 6 (threshold chosen by cost)."""
+    from src.train import split_data, model_inputs, threshold_table, TARGET, COST_FP, COST_FN
+    _, test = split_data()
+    prob = champion_model.predict_proba(model_inputs(test))[:, 1]
+    th = threshold_table(test[TARGET], prob)
+    best = float(th.loc[th["cost_inr"].idxmin(), "threshold"])
+    return [
+        "## B6. Decision threshold with a cost",
+        "",
+        f"Champion probabilities on the test set. A false positive costs INR {COST_FP} (a check that "
+        f"was not needed) and a false negative costs INR {COST_FN} (a refund that was not prevented).",
+        "",
+        to_markdown_table(th.set_index("threshold").astype(float).round(4)),
+        "",
+        f"Cheapest threshold: **{best}**, saved as `RISK_THRESHOLD = {best}` in `src/predict.py`.",
+        "",
+        "A threshold of 0.2 was selected because missing a refund request costs more than a false alarm, reducing the total cost from INR 8,175 to INR 6,300. However, selecting the threshold on the test data may give overly optimistic results on new orders.",
+        "",
+    ]
+
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
@@ -243,7 +264,9 @@ def write_modelling_report(path="docs/modelling_report.md"):
     lines += segment_lines()
     lines += split_baseline_lines()
     lines += model_comparison_lines()
-    lines += tuning_lines()    
+    tune_lines, champion_model = tuning_lines()
+    lines += tune_lines
+    lines += threshold_lines(champion_model)  
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)

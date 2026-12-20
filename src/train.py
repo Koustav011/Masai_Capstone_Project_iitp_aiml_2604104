@@ -164,9 +164,42 @@ def tune_models(train, test):
 
 
 if __name__ == "__main__":
-    tune_table, grid, rand, champion_name, _ = tune_models(train, test)
+    tune_table, grid, rand, champion_name, champion_model = tune_models(train, test)
     print("Random forest best_params_:", grid.best_params_)
     print("XGBoost best_params_:", {k: round(float(v), 4) if isinstance(v, float) else v
                                     for k, v in rand.best_params_.items()})
     print(tune_table.round(4).to_string())
     print("Champion:", champion_name)
+
+
+    # ---------------------------------------------------------------- B6 threshold with cost
+THRESHOLDS = [0.2, 0.3, 0.4, 0.5]
+COST_FP, COST_FN = 15, 120
+
+
+def threshold_table(y_true, prob):
+    """Confusion counts, metrics and cost in INR at each threshold."""
+    rows = []
+    for t in THRESHOLDS:
+        m = test_metrics(y_true, prob, threshold=t)
+        m["threshold"] = t
+        m["cost_inr"] = COST_FP * m["FP"] + COST_FN * m["FN"]
+        rows.append(m)
+    cols = ["threshold", "TP", "FP", "FN", "TN", "precision", "recall", "f1", "cost_inr"]
+    return pd.DataFrame(rows)[cols]
+
+
+def save_risk_threshold(value, path="src/predict.py"):
+    """Write RISK_THRESHOLD into src/predict.py so the app uses the cheapest threshold."""
+    with open(path, "w", encoding="utf-8") as f:
+        f.write('"""Settings and helpers used to score new orders (more is added in B9)."""\n\n')
+        f.write(f"RISK_THRESHOLD = {value}\n")
+
+
+if __name__ == "__main__":
+    champion_prob = champion_model.predict_proba(model_inputs(test))[:, 1]
+    th = threshold_table(test[TARGET], champion_prob)
+    print(th.round(4).to_string(index=False))
+    best = float(th.loc[th["cost_inr"].idxmin(), "threshold"])
+    save_risk_threshold(best)
+    print("Cheapest threshold:", best, "saved in src/predict.py")
