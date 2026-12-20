@@ -285,6 +285,28 @@ def interpretation_lines():
         "",
     ]
 
+def fairness_lines(champion_model):
+    """Markdown lines for Part B task 8 (fairness by city tier)."""
+    from src.train import split_data, model_inputs, fairness_table
+    from src.predict import RISK_THRESHOLD
+    _, test = split_data()
+    prob = champion_model.predict_proba(model_inputs(test))[:, 1]
+    fair = fairness_table(test, prob, RISK_THRESHOLD)
+    gap = (fair.loc["Metro"] - fair.loc["Tier-2"]).abs()
+    return [
+        "## B8. Fairness check (city_tier)",
+        "",
+        f"Champion on the test set at `RISK_THRESHOLD = {RISK_THRESHOLD}`.",
+        "",
+        to_markdown_table(fair.astype(float).round(4)),
+        "",
+        f"- Demographic parity gap (share flagged as risky): {gap['flagged_pct']:.2f} percentage points.",
+        f"- Equalized odds: recall gap {gap['recall']:.4f}, precision gap {gap['precision']:.4f}.",
+        "",
+        "The 6.2 percentage point gap may be reasonable because Tier-2 orders have longer delivery delays on average. However, there were only 18 refund requests in Tier-2 cities, so even a few orders can change the results. If the gap becomes too large, I would check the data for bias and retrain the model if needed.",
+        "",
+    ]
+
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""

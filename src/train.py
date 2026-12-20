@@ -243,3 +243,25 @@ if __name__ == "__main__":
     print("L1 zero coefficients:", int((coef_table["L1 coefficient"] == 0).sum()), "of", len(coef_table))
     print("L1 removes:", list(coef_table.index[coef_table["L1 coefficient"] == 0]))
     print(forest_importance(train, test).round(4).to_string())
+
+
+    # ---------------------------------------------------------------- B8 fairness by city tier
+def fairness_table(test, prob, threshold):
+    """Share flagged, recall and precision for Metro and Tier-2 orders at the chosen threshold."""
+    df = pd.DataFrame({"tier": test["city_tier"].values, "actual": test[TARGET].values,
+                       "flagged": (prob >= threshold).astype(int)})
+    rows = {}
+    for tier, g in df.groupby("tier"):
+        rows[tier] = {"test_orders": len(g), "refunds": int(g["actual"].sum()),
+                      "flagged_pct": g["flagged"].mean() * 100,
+                      "recall": recall_score(g["actual"], g["flagged"], zero_division=0),
+                      "precision": precision_score(g["actual"], g["flagged"], zero_division=0)}
+    return pd.DataFrame(rows).T
+
+
+if __name__ == "__main__":
+    fair = fairness_table(test, champion_prob, best)
+    print(fair.round(4).to_string())
+    gap = (fair.loc["Metro"] - fair.loc["Tier-2"]).abs()
+    print("Parity gap (flagged %, points):", round(gap["flagged_pct"], 2))
+    print("Recall gap:", round(gap["recall"], 4), " Precision gap:", round(gap["precision"], 4))
