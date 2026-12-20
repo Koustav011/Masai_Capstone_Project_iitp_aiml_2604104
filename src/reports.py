@@ -337,3 +337,170 @@ def write_modelling_report(path="docs/modelling_report.md"):
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
+
+
+    # ================================================================ Part C: docs/text_report.md
+def text_cleaning_lines(tickets):
+    """Section 1: five original tickets next to their cleaned forms."""
+    from src.text import clean_text, preprocess
+    show = tickets["ticket_text"][tickets["ticket_text"].str.contains(r"#|@|http", regex=True)].head(5)
+    rows = ["| original | clean_text | preprocess |", "|---|---|---|"]
+    rows += [f"| {t} | {' '.join(clean_text(t))} | {' '.join(preprocess(t))} |" for t in show]
+    return [
+        "## C1. Text cleaning",
+        "",
+        "`clean_text` lowercases, removes web addresses, order references (`order #ORD000123`), mentions and "
+        "hashtags with regular expressions, removes punctuation and digits, and splits into words. `preprocess` "
+        "also removes scikit-learn's English stop words and applies Porter stemming (NLTK). Checked on all 900 "
+        "tickets: no web address, mention, hashtag, order reference, punctuation or digit is left.",
+        "",
+    ] + rows + [
+        "",
+        "### Stemming versus lemmatization",
+        "",
+        "WRITE: three words from the tickets where stemming and lemmatization give different results, "
+        "for example `delivered` (stem `deliv`, lemma `deliver`). Then ONE OR TWO SENTENCES: you chose "
+        "stemming, and why it suits routing tickets.",
+        "",
+    ]
+
+
+def text_tfidf_lines(tickets):
+    """Section 2 and 3: matrix sizes, manual TF-IDF arithmetic, top terms and class balance."""
+    import math
+    from src.text import preprocess, matrix_summary, tfidf_manual
+    prepped = [preprocess(t) for t in tickets["ticket_text"]]
+    vocab, summary = matrix_summary(prepped)
+    doc_i = next(i for i, p in enumerate(prepped) if "refund" in p)
+    doc, term = prepped[doc_i], "refund"
+    count, docs_with = doc.count(term), sum(1 for d in prepped if term in d)
+    tf, idf = count / len(doc), math.log(len(prepped) / docs_with)
+    top = sorted({w: tfidf_manual(prepped, doc_i, w) for w in set(doc)}.items(), key=lambda kv: -kv[1])[:5]
+    return [
+        "## C2. Bag of Words and TF-IDF",
+        "",
+        f"Vocabulary size: {vocab} stemmed terms.",
+        "",
+        to_markdown_table(summary),
+        "",
+        f"### tfidf_manual for ticket row {doc_i} and the term `{term}`",
+        "",
+        f"Ticket: \"{tickets['ticket_text'][doc_i]}\"",
+        "",
+        f"Preprocessed words ({len(doc)}): {', '.join(doc)}",
+        "",
+        f"- TF = count of the term / total terms = {count} / {len(doc)} = {tf:.6f}",
+        f"- IDF = ln(total tickets / tickets containing the term) = ln({len(prepped)} / {docs_with}) = {idf:.6f}",
+        f"- TF-IDF = {tf:.6f} x {idf:.6f} = {tf * idf:.6f}",
+        f"- `tfidf_manual(prepped, {doc_i}, '{term}')` returns {tfidf_manual(prepped, doc_i, term):.6f}",
+        "",
+        "Top five terms of this ticket under `tfidf_manual`:",
+        "",
+        "| term | tfidf_manual |",
+        "|---|---|",
+    ] + [f"| {w} | {v:.6f} |" for w, v in top] + [
+        "",
+        "## C3. Class balance",
+        "",
+        to_markdown_table(tickets["category"].value_counts().to_frame("tickets")),
+        "",
+    ]
+
+
+def text_classifier_lines(train, test):
+    """Sections 4 and 5: both classifiers' metrics, confusion matrices and the loss table."""
+    from src.text import train_tfidf_classifier, train_mlp, per_class_metrics, confusion_table
+    pipe = train_tfidf_classifier(train)
+    pred1 = pipe.predict(test["ticket_text"])
+    table1, f1_1 = per_class_metrics(test["category"], pred1)
+    losses, pred2, train_acc, test_acc = train_mlp(train, test)
+    table2, f1_2 = per_class_metrics(test["category"], pred2)
+    return [
+        "## C4. Classifier 1: TF-IDF + logistic regression",
+        "",
+        f"80/20 split, random_state=42, stratified on category ({len(train)} train, {len(test)} test, "
+        "30 test tickets per category). The TF-IDF vectoriser is fitted inside the pipeline on training "
+        "tickets only. Saved to `models/ticket_tfidf_v1.pkl`.",
+        "",
+        to_markdown_table(table1),
+        "",
+        f"Macro-F1: {f1_1:.4f}",
+        "",
+        "Confusion matrix (rows = true category):",
+        "",
+        to_markdown_table(confusion_table(test["category"], pred1)),
+        "",
+        "## C5. Classifier 2: sentence embeddings + PyTorch network",
+        "",
+        "Tickets are lightly cleaned (`clean_text`, not stemmed) and encoded with all-MiniLM-L6-v2; the code "
+        "asserts the matrix has 384 columns. Network: Linear(384, 128) -> ReLU -> Dropout(0.3) -> "
+        "Linear(128, 6), trained full-batch with nn.CrossEntropyLoss on raw logits and integer labels, "
+        "Adam with learning rate 0.001 and weight decay 0.0001, 200 epochs, using the five steps in order: "
+        "clear gradients, forward pass, loss, backward pass, update. Saved to `models/ticket_mlp_v1.pt`.",
+        "",
+        "WRITE ONE OR TWO SENTENCES: which regularization you used (dropout 0.3, plus a small weight decay) "
+        "and why a network with 720 training tickets needs it.",
+        "",
+        "Loss every 10 epochs (the test loss is only watched, never used for training):",
+        "",
+        to_markdown_table(losses.set_index("epoch").round(4)),
+        "",
+        f"Evaluated with `net.eval()` and `torch.no_grad()`, so the test set changes no weights. "
+        f"Train accuracy {train_acc:.4f}, test accuracy {test_acc:.4f}.",
+        "",
+        to_markdown_table(table2),
+        "",
+        f"Macro-F1: {f1_2:.4f}",
+        "",
+        "Confusion matrix (rows = true category):",
+        "",
+        to_markdown_table(confusion_table(test["category"], pred2)),
+        "",
+        "WRITE TWO SENTENCES: what do the loss values and the train versus test accuracy say about overfitting?",
+        "",
+    ]
+
+
+def text_comparison_lines(test):
+    """Section 6: comparison table, wrong predictions and the routing choice."""
+    from src.text import compare_classifiers, wrong_predictions, save_router, classify_ticket
+    comparison, preds = compare_classifiers(test)
+    mlp_wins = comparison.loc["macro-F1", "Embeddings + MLP"] > comparison.loc["macro-F1", "TF-IDF + LR"]
+    chosen = "mlp" if mlp_wins else "tfidf"
+    save_router(chosen)
+    first = "Embeddings + MLP" if mlp_wins else "TF-IDF + LR"
+    errors = wrong_predictions(test, preds, first)
+    rows = ["| # | classifier | ticket text | true | predicted | likely cause |", "|---|---|---|---|---|---|"]
+    rows += [f"| {i + 1} | {r.classifier} | {r.ticket_text} | {r.true} | {r.predicted} | WRITE CAUSE |"
+             for i, r in enumerate(errors.itertuples())]
+    return [
+        "## C6. Comparison and error analysis",
+        "",
+        to_markdown_table(comparison.round(4)),
+        "",
+    ] + rows + [
+        "",
+        f"Chosen for routing in Parts E and F: **{first}** (saved in `models/ticket_router.json`). "
+        "WRITE TWO SENTENCES: why you chose it (score, and one practical point such as speed or the model "
+        "download). This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
+        "",
+        f"Check: `classify_ticket(\"my order has not arrived and it is late\")` returns "
+        f"`{classify_ticket('my order has not arrived and it is late')}`.",
+        "",
+    ]
+
+
+def write_text_report(path="docs/text_report.md"):
+    """Write docs/text_report.md for Part C (retrains both classifiers with the fixed seed)."""
+    from src.text import read_tickets_raw, split_tickets
+    tickets = read_tickets_raw()
+    train, test = split_tickets(tickets)
+    lines = ["# Text report (Part C)", "",
+             "Every number below is printed by `write_text_report()` on `data/raw/tickets.csv`.", ""]
+    lines += text_cleaning_lines(tickets)
+    lines += text_tfidf_lines(tickets)
+    lines += text_classifier_lines(train, test)
+    lines += text_comparison_lines(test)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print("Wrote", path)
