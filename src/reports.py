@@ -470,8 +470,16 @@ def text_comparison_lines(test):
     save_router(chosen)
     first = "Embeddings + MLP" if mlp_wins else "TF-IDF + LR"
     errors = wrong_predictions(test, preds, first)
+    causes = [
+     "Second complaint: the 'also' part about a wrong item outweighed the refund request.",
+    "Second complaint: the 'also' part about the app crashing outweighed the refund request.",
+    "Second complaint plus vocabulary overlap: 'refund' is a strong refund_status word, so it outweighed the cold food.",
+    "Second complaint: the 'also' part about the promo code screen outweighed the late delivery.",
+    "Vocabulary overlap: 'transaction declined' and 'balance reduced' are payment_failure words.",
+    "Second complaint: 'delivery partner taking forever' is typical late_delivery wording and outweighed the missing item.",
+    ]
     rows = ["| # | classifier | ticket text | true | predicted | likely cause |", "|---|---|---|---|---|---|"]
-    rows += [f"| {i + 1} | {r.classifier} | {r.ticket_text} | {r.true} | {r.predicted} | WRITE CAUSE |"
+    rows += [f"| {i + 1} | {r.classifier} | {r.ticket_text} | {r.true} | {r.predicted} | {causes[i]} |"
              for i, r in enumerate(errors.itertuples())]
     return [
         "## C6. Comparison and error analysis",

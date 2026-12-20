@@ -156,12 +156,12 @@ WRITE TWO SENTENCES: what do the loss values and the train versus test accuracy 
 
 | # | classifier | ticket text | true | predicted | likely cause |
 |---|---|---|---|---|---|
-| 1 | Embeddings + MLP | Cancelled my order last week and the money has not returned, also they packed the wrong item and forgot the extra side, this is urgent!!! | refund_status | wrong_or_missing_item | WRITE CAUSE |
-| 2 | Embeddings + MLP | cancelled my order last week and the money has not returned, also the app crashes every time I open the cart, thanks order #ORD000755 @support #worstservice | refund_status | app_or_account | WRITE CAUSE |
-| 3 | Embeddings + MLP | The food was cold and tasted stale when it arrived, also i was promised a refund but nothing has come back to my account, this is urgent!!! | food_quality | refund_status | WRITE CAUSE |
-| 4 | Embeddings + MLP | the delivery partner is taking forever and the tracker is stuck, also the promo code field does not load and the screen goes blank | late_delivery | app_or_account | WRITE CAUSE |
-| 5 | TF-IDF + LR | refund shows processed but I have not received it in my bank, also transaction declined error but balance reduced, thanks | refund_status | payment_failure | WRITE CAUSE |
-| 6 | TF-IDF + LR | MY COLD COFFEE WAS NOT IN THE PACKAGE AT ALL, ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK order #ORD000288 @support #worstservice | wrong_or_missing_item | late_delivery | WRITE CAUSE |
+| 1 | Embeddings + MLP | Cancelled my order last week and the money has not returned, also they packed the wrong item and forgot the extra side, this is urgent!!! | refund_status | wrong_or_missing_item | Second complaint: the 'also' part about a wrong item outweighed the refund request. |
+| 2 | Embeddings + MLP | cancelled my order last week and the money has not returned, also the app crashes every time I open the cart, thanks order #ORD000755 @support #worstservice | refund_status | app_or_account | Second complaint: the 'also' part about the app crashing outweighed the refund request. |
+| 3 | Embeddings + MLP | The food was cold and tasted stale when it arrived, also i was promised a refund but nothing has come back to my account, this is urgent!!! | food_quality | refund_status | Second complaint plus vocabulary overlap: 'refund' is a strong refund_status word, so it outweighed the cold food. |
+| 4 | Embeddings + MLP | the delivery partner is taking forever and the tracker is stuck, also the promo code field does not load and the screen goes blank | late_delivery | app_or_account | Second complaint: the 'also' part about the promo code screen outweighed the late delivery. |
+| 5 | TF-IDF + LR | refund shows processed but I have not received it in my bank, also transaction declined error but balance reduced, thanks | refund_status | payment_failure | Vocabulary overlap: 'transaction declined' and 'balance reduced' are payment_failure words. |
+| 6 | TF-IDF + LR | MY COLD COFFEE WAS NOT IN THE PACKAGE AT ALL, ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK order #ORD000288 @support #worstservice | wrong_or_missing_item | late_delivery | Second complaint: 'delivery partner taking forever' is typical late_delivery wording and outweighed the missing item. |
 
 Chosen for routing in Parts E and F: **Embeddings + MLP** (saved in `models/ticket_router.json`). WRITE TWO SENTENCES: why you chose it (score, and one practical point such as speed or the model download). This choice is made on the test set, as the brief allows, so its score is slightly optimistic.
 
