@@ -14,6 +14,9 @@ from sklearn.pipeline import Pipeline
 
 RAW_TICKETS = "data/raw/tickets.csv"
 TFIDF_MODEL = "models/ticket_tfidf_v1.pkl"
+MLP_MODEL = "models/ticket_mlp_v1.pt"
+EMBED_MODEL = "all-MiniLM-L6-v2"
+EMBED_DIM = 384
 RS = 42
 CATEGORIES = ["late_delivery", "wrong_or_missing_item", "payment_failure", "refund_status",
               "food_quality", "app_or_account"]
@@ -103,20 +106,74 @@ def train_tfidf_classifier(train):
     joblib.dump(pipe, TFIDF_MODEL)
     return pipe
 
+# ---------------------------------------------------------------- C5 sentence embeddings + PyTorch network
+_encoder = None
+
+
+def embed(texts):
+    """Lightly clean each ticket and encode it with all-MiniLM-L6-v2 into a (n, 384) array."""
+    global _encoder
+    from sentence_transformers import SentenceTransformer
+    if _encoder is None:
+        _encoder = SentenceTransformer(EMBED_MODEL)
+    vectors = _encoder.encode([light_clean(t) for t in texts], batch_size=64, show_progress_bar=False)
+    assert vectors.shape[1] == EMBED_DIM, f"expected {EMBED_DIM} columns, got {vectors.shape[1]}"
+    return vectors
+
+
+def build_mlp(hidden=128, dropout=0.3):
+    """Linear(384, 128) -> ReLU -> Dropout(0.3) -> Linear(128, 6). Outputs raw logits."""
+    import torch.nn as nn
+    return nn.Sequential(nn.Linear(EMBED_DIM, hidden), nn.ReLU(), nn.Dropout(dropout),
+                         nn.Linear(hidden, len(CATEGORIES)))
+
+
+def train_mlp(train, test, epochs=200, lr=1e-3, weight_decay=1e-4):
+    """Train the network on the same split. Returns the loss table, test predictions,
+    train accuracy and test accuracy, and saves the weights to models/ticket_mlp_v1.pt."""
+    import torch
+    import torch.nn as nn
+    torch.manual_seed(RS)
+    X_train = torch.tensor(embed(train["ticket_text"]), dtype=torch.float32)
+    X_test = torch.tensor(embed(test["ticket_text"]), dtype=torch.float32)
+    y_train = torch.tensor([CATEGORIES.index(c) for c in train["category"]])
+    y_test = torch.tensor([CATEGORIES.index(c) for c in test["category"]])
+    net = build_mlp()
+    loss_fn = nn.CrossEntropyLoss()
+    optimiser = torch.optim.Adam(net.parameters(), lr=lr, weight_decay=weight_decay)
+    rows = []
+    for epoch in range(1, epochs + 1):
+        net.train()
+        optimiser.zero_grad()                # 1. clear gradients
+        logits = net(X_train)                # 2. forward pass (raw logits)
+        loss = loss_fn(logits, y_train)      # 3. loss on integer class indices
+        loss.backward()                      # 4. backward pass
+        optimiser.step()                     # 5. parameter update
+        if epoch % 10 == 0:
+            net.eval()
+            with torch.no_grad():
+                test_loss = loss_fn(net(X_test), y_test).item()
+            rows.append({"epoch": epoch, "train_loss": loss.item(), "test_loss_monitor_only": test_loss})
+    net.eval()
+    with torch.no_grad():
+        pred = [CATEGORIES[i] for i in net(X_test).argmax(dim=1).tolist()]
+        train_acc = (net(X_train).argmax(dim=1) == y_train).float().mean().item()
+    test_acc = (torch.tensor([CATEGORIES.index(c) for c in pred]) == y_test).float().mean().item()
+    torch.save(net.state_dict(), MLP_MODEL)
+    return pd.DataFrame(rows), pred, train_acc, test_acc
+
 
 def read_tickets_raw():
     return pd.read_csv(RAW_TICKETS)
 
 
 if __name__ == "__main__":
-    # Import by name so the saved pipeline points to src.text.preprocess, not __main__.preprocess
-    from src.text import read_tickets_raw, split_tickets, train_tfidf_classifier, per_class_metrics, confusion_table
+    from src.text import read_tickets_raw, split_tickets, train_mlp, per_class_metrics, confusion_table
     tickets = read_tickets_raw()
-    print(tickets["category"].value_counts().to_string())
     train, test = split_tickets(tickets)
-    print("Train:", len(train), " Test:", len(test))
-    pipe = train_tfidf_classifier(train)
-    pred = pipe.predict(test["ticket_text"])
+    losses, pred, train_acc, test_acc = train_mlp(train, test)
+    print(losses.round(4).to_string(index=False))
+    print("Train accuracy:", round(train_acc, 4), " Test accuracy:", round(test_acc, 4))
     table, macro_f1 = per_class_metrics(test["category"], pred)
     print(table.round(4).to_string())
     print("Macro-F1:", round(macro_f1, 4))
