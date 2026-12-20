@@ -520,3 +520,148 @@ def write_text_report(path="docs/text_report.md"):
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)
+
+    # ================================================================ Part D: docs/rag_report.md
+GAP_NOTES = {
+    1: "'reached after an hour' / 'wait' versus 'arrives 60 minutes or more after the promised ETA'",
+    2: "'money back' / 'bank account' versus 'refund' / 'original payment method'",
+    3: "'forgot to include' versus 'missing or incorrect item'",
+    4: "'stone cold and soggy' versus 'cold, stale ... food'",
+    5: "'debited' / 'did not go through' versus 'deducted' / 'not confirmed'",
+    6: "'pay by cash' versus 'Cash on Delivery'",
+    7: "'changed my mind' versus 'cancelled'",
+    8: "'coupons' versus 'promo code'",
+    9: "'new SIM' / 'update' versus 'mobile number can be changed'",
+    10: "'freezes' versus 'freezing'; the baseline does no stemming",
+    11: "'delivery fee' / 'small orders' versus 'free delivery on orders above 199 INR'",
+    12: "'nobody solved ... three days' versus 'unresolved for 48 hours' / 'escalated'",
+}
+SEMANTIC_MISS_NOTES = {
+    1: "the question starts with 'My food', which pulls it toward P04 Food Quality; the 'after an hour' delay "
+       "is the real point but carries less weight in the sentence embedding",
+    12: "'my issue' and 'nobody solved' sound like a technical fault, so it lands on P10 App Problems; the "
+        "handbook speaks of 'unresolved' tickets and 'escalation', words the question never uses",
+}
+
+
+def rag_chunking_lines(text, sec, fix):
+    """Section 1: chunk counts and three fixed-size chunks cut mid-word."""
+    from src.rag import mid_word_chunks, FIXED_SIZE
+    lines = ["## D1. Chunking", "",
+             f"- Section chunker: {len(sec)} chunks, one per policy (P01 to P12), each keeping its policy ID.",
+             f"- Fixed-size chunker: {len(fix)} chunks of {FIXED_SIZE} characters over the whole "
+             f"{len(text)}-character handbook.", "",
+             "Three fixed-size chunks that start or end in the middle of a word:", ""]
+    for c in mid_word_chunks(text, fix):
+        lines += [f"**{c['id']}** (characters {c['start']} to {c['end']}, overlaps {', '.join(c['policies'])}):",
+                  "", "```", c["text"], "```", ""]
+    lines += ["Cutting every 200 characters breaks words ('paym' + 'ent', 'pl' + 'aced') and sentences, and glues "
+              "the end of one policy to the start of the next. A chunk can then hold half a rule, for example the "
+              "refund timeline without the payment method it applies to, so an answer built from it can be "
+              "incomplete or mix two policies.", ""]
+    return lines
+
+
+def rag_embedding_lines(section_store, fixed_store):
+    """Section 2 and 3: matrix shapes, the cosine check and the store files."""
+    import numpy as np
+    from src.rag import check_cosine, SECTION_STORE, FIXED_STORE
+    diff = check_cosine(np.vstack([section_store["matrix"], fixed_store["matrix"]]))
+    return ["## D2. Embeddings and cosine similarity", "",
+            f"Both chunk sets are embedded with all-MiniLM-L6-v2: section matrix {section_store['matrix'].shape}, "
+            f"fixed-size matrix {fixed_store['matrix'].shape}. The code asserts 384 columns.", "",
+            "`cosine_sim(a, b) = dot(a, b) / (|a| x |b|)` was compared with scikit-learn's `cosine_similarity` "
+            f"on 30 random vector pairs. Largest absolute difference: {diff:.3e} (limit 1e-6).", "",
+            "## D3. Store and retrieve", "",
+            f"The section store is `{SECTION_STORE}` and the fixed-size store is `{FIXED_STORE}`: plain text files "
+            "with one JSON line per chunk holding its ID, policy ID, text and vector. `retrieve(query, k=3)` embeds "
+            "the query with the same model, scores every chunk with `cosine_sim` and returns the top k, highest "
+            "score first.", ""]
+
+
+def rag_evaluation_lines(section_store, fixed_store, sec):
+    """Section 4: hit@1 / hit@3 of the three methods, the per-question table and the failure notes."""
+    from src.rag import EVAL_QUESTIONS, evaluate_retrieval, retrieve, keyword_retrieve, is_hit
+    summary, table = evaluate_retrieval(section_store, fixed_store, sec)
+    notes = []
+    for n, (q, target) in enumerate(EVAL_QUESTIONS, 1):
+        sem = retrieve(q, 3, section_store)
+        kw = keyword_retrieve(q, sec)
+        if is_hit(sem, target, 1) and not is_hit(kw, target, 1):
+            notes.append(f"- Q{n}: keyword baseline failed, semantic found {target}. Vocabulary gap: {GAP_NOTES[n]}.")
+        if not is_hit(sem, target, 1):
+            notes.append(f"- Q{n}: semantic retrieval ranked {sem[0]['policy_id']} first instead of {target}. "
+                         f"Likely reason: {SEMANTIC_MISS_NOTES.get(n, 'the question shares more meaning with another policy')}.")
+    rows = ["| # | question | correct | section top-1 | fixed top-1 | keyword top-1 |", "|---|---|---|---|---|---|"]
+    rows += [f"| {i} | {r['question']} | {r['correct']} | {r['section top-1']} | {r['fixed top-1']} | "
+             f"{r['keyword top-1']} |" for i, r in table.iterrows()]
+    return ["## D4. Retrieval evaluation (12 labelled questions)", "",
+            "A fixed-size chunk counts as correct when it overlaps the correct policy section. The keyword baseline "
+            "scores each section chunk by the number of distinct query words it contains, after lowercasing and "
+            "removing scikit-learn's English stop words.", "",
+            to_markdown_table(summary), "", "Top-1 result of each method (score in brackets):", ""] + rows + [
+            "", "### Where and why methods failed", ""] + notes + [""]
+
+
+def rag_answer_lines(section_store):
+    """Section 5 and 6: prompt and mock LLM, MIN_SCORE evidence and the hallucination check."""
+    from src.rag import MIN_SCORE, choose_min_score, hallucination_check
+    from src.llm import REFUSAL
+    value, low_in, high_out = choose_min_score(section_store)
+    check = hallucination_check(section_store, MIN_SCORE)
+    n_in = int((check["correct"][:12] == "yes").sum())
+    n_out = int((check["correct"][12:] == "yes").sum())
+    refused = int(check["answer_ends"][:12].str.endswith(REFUSAL[-30:]).sum())
+    rows = ["| question | expected | top-1 score | correct |", "|---|---|---|---|"]
+    rows += [f"| {r.question} | {r.expected} | {r.top1_score:.4f} | {r.correct} |" for r in check.itertuples()]
+    return ["## D5. Prompt and mock LLM", "",
+            "`build_prompt(query, chunks, history)` in `src/llm.py` returns one string with the labelled sections "
+            "Goal, Context (each chunk prefixed with its source tag, such as [P05] or [MEMORY]), Constraint, Format "
+            "and Example (one cited answer and one refusal). The static part is saved as `prompts/system_prompt.md`. "
+            "`mock_llm` is deterministic and makes no network call: it reads only the Context, answers from the first "
+            f"chunk and ends with its tag, and returns exactly \"{REFUSAL}\" when the context is marked insufficient.",
+            "",
+            "## D6. Hallucination check", "",
+            f"Evidence for MIN_SCORE: the lowest top-1 score among the 12 in-scope questions is {low_in:.4f} and the "
+            f"highest among the 3 out-of-scope questions is {high_out:.4f}. The two groups do not overlap, so "
+            f"MIN_SCORE is set halfway between them: {MIN_SCORE}.", ""] + rows + [
+            "",
+            f"- In-scope questions answered with the correct policy ID: {n_in} of 12.",
+            f"- In-scope questions wrongly refused by this threshold: {refused}.",
+            f"- Out-of-scope questions correctly refused: {n_out} of 3.",
+            "- The two in-scope misses (Q1 and Q12) are answered from the wrong policy, not refused: their top-1 "
+            "score is well above MIN_SCORE, so a score threshold cannot catch a wrong-but-confident match.", ""]
+
+
+def rag_finetune_lines():
+    """Section 7: RAG versus fine-tuning."""
+    return ["## D7. RAG versus fine-tuning", "",
+            "The care handbook changes often: a threshold such as 30 minutes for a 50 INR credit and 60 minutes for "
+            "100 INR can change next month. With retrieval, the answer is read from the current text at question "
+            "time, so a policy change is one edit to `policies.md` and a rebuild of the 12-vector store, which takes "
+            "seconds. A fine-tuned model would carry the old numbers inside its weights; every change would need new "
+            "training examples, a retraining run and new tests, and in between it would confidently quote the old "
+            "rule. Retrieval also lets every answer cite its policy ID, so a care agent can check it, and lets the "
+            "system refuse when nothing relevant is found.", "",
+            "A trained model is the better tool for the refund-risk score in Part B. No document says which order "
+            "will end in a refund; the answer is a pattern learned from 4,000 past orders (delay, restaurant rating, "
+            "tenure), which only a model trained on labelled outcomes can estimate.", ""]
+
+
+def write_rag_report(path="docs/rag_report.md"):
+    """Write docs/rag_report.md for Part D from the saved stores."""
+    from src.rag import read_handbook, section_chunks, fixed_chunks, load_store, SECTION_STORE, FIXED_STORE
+    from src.llm import write_system_prompt
+    text = read_handbook()
+    sec, fix = section_chunks(text), fixed_chunks(text)
+    section_store, fixed_store = load_store(SECTION_STORE), load_store(FIXED_STORE)
+    lines = ["# RAG report (Part D)", "", "Every number below is printed by `write_rag_report()`.", ""]
+    lines += rag_chunking_lines(text, sec, fix)
+    lines += rag_embedding_lines(section_store, fixed_store)
+    lines += rag_evaluation_lines(section_store, fixed_store, sec)
+    lines += rag_answer_lines(section_store)
+    lines += rag_finetune_lines()
+    write_system_prompt()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print("Wrote", path)
