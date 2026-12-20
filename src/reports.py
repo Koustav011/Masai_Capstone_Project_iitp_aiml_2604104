@@ -256,6 +256,35 @@ def threshold_lines(champion_model):
         "",
     ]
 
+def interpretation_lines():
+    """Markdown lines for Part B task 7 (L1 vs L2 and feature importance)."""
+    from src.train import split_data, l1_l2_coefficients, forest_importance, C_VALUE
+    train, test = split_data()
+    coefs = l1_l2_coefficients(train)
+    removed = list(coefs.index[coefs["L1 coefficient"] == 0])
+    imp = forest_importance(train, test)
+    return [
+        "## B7. Regularization and interpretation",
+        "",
+        f"Logistic regression with standardised inputs, C={C_VALUE}, liblinear solver.",
+        "",
+        f"- L2: {int((coefs['L2 coefficient'] == 0).sum())} of {len(coefs)} coefficients are exactly zero.",
+        f"- L1: {len(removed)} of {len(coefs)} coefficients are exactly zero. L1 removes: "
+        + ", ".join(f"`{r}`" for r in removed) + ".",
+        "",
+        "Top 10 coefficients by size:",
+        "",
+        to_markdown_table(coefs.head(10).round(4)),
+        "",
+        "Random forest (untuned, 300 trees): top 10 features by impurity importance, with "
+        "permutation importance on the test set (drop in ROC AUC, 10 repeats):",
+        "",
+        to_markdown_table(imp.round(4)),
+        "",
+        "Delivery delay and restaurant rating were the most important factors, as customers are more likely to request refunds for late deliveries or poor service. Order value, distance and customer tenure ranked high, but shuffling their values had little effect on the model's performance.",
+        "",
+    ]
+
 
 def write_modelling_report(path="docs/modelling_report.md"):
     """Build docs/modelling_report.md from each Part B step."""
@@ -266,7 +295,8 @@ def write_modelling_report(path="docs/modelling_report.md"):
     lines += model_comparison_lines()
     tune_lines, champion_model = tuning_lines()
     lines += tune_lines
-    lines += threshold_lines(champion_model)  
+    lines += threshold_lines(champion_model)
+    lines += interpretation_lines()
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)

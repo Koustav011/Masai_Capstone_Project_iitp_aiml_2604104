@@ -97,3 +97,42 @@ Champion probabilities on the test set. A false positive costs INR 15 (a check t
 Cheapest threshold: **0.2**, saved as `RISK_THRESHOLD = 0.2` in `src/predict.py`.
 
 A threshold of 0.2 was selected because missing a refund request costs more than a false alarm, reducing the total cost from INR 8,175 to INR 6,300. However, selecting the threshold on the test data may give overly optimistic results on new orders.
+
+## B7. Regularization and interpretation
+
+Logistic regression with standardised inputs, C=0.1, liblinear solver.
+
+- L2: 0 of 40 coefficients are exactly zero.
+- L1: 27 of 40 coefficients are exactly zero. L1 removes: `actual_delivery_min`, `delay_ratio`, `promised_eta_min`, `segment_New occasional buyers`, `customer_tenure_days`, `order_value_inr`, `delivery_distance_km`, `payment_mode_Cash on Delivery`, `payment_mode_Card`, `is_high_value_order`, `segment_Frequent regulars`, `distance_band_medium`, `is_weekend`, `order_month`, `membership_level_code`, `payment_mode_Wallet`, `cuisine_category_South Indian`, `distance_band_local`, `order_dayofweek`, `segment_High basket buyers`, `cuisine_category_North Indian`, `weather_Clear`, `weather_Rain`, `customer_age`, `city_tier_Metro`, `city_tier_Tier-2`, `value_per_item`.
+
+Top 10 coefficients by size:
+
+| | L2 coefficient | L1 coefficient |
+|---|---|---|
+| delay_min | 0.538 | 1.001 |
+| restaurant_rating | -0.42 | -0.404 |
+| actual_delivery_min | 0.398 | 0.0 |
+| orders_last_90d | -0.179 | -0.069 |
+| delay_ratio | 0.15 | 0.0 |
+| items_count | 0.146 | 0.117 |
+| promised_eta_min | -0.102 | 0.0 |
+| payment_mode_UPI | -0.095 | -0.125 |
+| segment_New occasional buyers | -0.08 | 0.0 |
+| distance_band_long | 0.076 | 0.076 |
+
+Random forest (untuned, 300 trees): top 10 features by impurity importance, with permutation importance on the test set (drop in ROC AUC, 10 repeats):
+
+| | impurity | permutation_mean | permutation_std |
+|---|---|---|---|
+| delay_ratio | 0.11 | 0.032 | 0.016 |
+| delay_min | 0.103 | 0.034 | 0.016 |
+| actual_delivery_min | 0.088 | 0.007 | 0.007 |
+| value_per_item | 0.054 | -0.004 | 0.008 |
+| avg_order_value_inr | 0.053 | 0.002 | 0.007 |
+| order_value_inr | 0.053 | -0.007 | 0.007 |
+| delivery_distance_km | 0.051 | -0.01 | 0.009 |
+| restaurant_rating | 0.051 | 0.024 | 0.01 |
+| customer_tenure_days | 0.051 | -0.002 | 0.004 |
+| promised_eta_min | 0.046 | -0.006 | 0.009 |
+
+Delivery delay and restaurant rating were the most important factors, as customers are more likely to request refunds for late deliveries or poor service. Order value, distance and customer tenure ranked high, but shuffling their values had little effect on the model's performance.

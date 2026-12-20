@@ -203,3 +203,43 @@ if __name__ == "__main__":
     best = float(th.loc[th["cost_inr"].idxmin(), "threshold"])
     save_risk_threshold(best)
     print("Cheapest threshold:", best, "saved in src/predict.py")
+
+
+    # ---------------------------------------------------------------- B7 regularization + importance
+from sklearn.inspection import permutation_importance
+
+C_VALUE = 0.1
+
+
+def l1_l2_coefficients(train):
+    """Fit L2 and L1 logistic regression with the same C and return both sets of coefficients."""
+    X_train, y_train = model_inputs(train), train[TARGET]
+    coefs = {}
+    for name, l1_ratio in [("L2", 0.0), ("L1", 1.0)]:
+        model = make_pipeline(StandardScaler(),
+                              LogisticRegression(l1_ratio=l1_ratio, C=C_VALUE, solver="liblinear",
+                                                 random_state=42)).fit(X_train, y_train)
+        coefs[f"{name} coefficient"] = model[-1].coef_[0]
+    table = pd.DataFrame(coefs, index=X_train.columns)
+    return table.reindex(table["L2 coefficient"].abs().sort_values(ascending=False).index)
+
+
+def forest_importance(train, test, top=10):
+    """Impurity and permutation importance of the untuned random forest (top features)."""
+    X_train, y_train = model_inputs(train), train[TARGET]
+    X_test, y_test = model_inputs(test), test[TARGET]
+    rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=-1).fit(X_train, y_train)
+    perm = permutation_importance(rf, X_test, y_test, scoring="roc_auc", n_repeats=10,
+                                  random_state=42)
+    table = pd.DataFrame({"impurity": rf.feature_importances_,
+                          "permutation_mean": perm.importances_mean,
+                          "permutation_std": perm.importances_std}, index=X_train.columns)
+    return table.sort_values("impurity", ascending=False).head(top)
+
+
+if __name__ == "__main__":
+    coef_table = l1_l2_coefficients(train)
+    print("L2 zero coefficients:", int((coef_table["L2 coefficient"] == 0).sum()), "of", len(coef_table))
+    print("L1 zero coefficients:", int((coef_table["L1 coefficient"] == 0).sum()), "of", len(coef_table))
+    print("L1 removes:", list(coef_table.index[coef_table["L1 coefficient"] == 0]))
+    print(forest_importance(train, test).round(4).to_string())
