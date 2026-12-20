@@ -4,6 +4,8 @@ import os
 import re
 
 import numpy as np
+import pandas as pd
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 
 from src.text import EMBED_DIM, embed
@@ -12,6 +14,21 @@ POLICIES = "data/raw/policies.md"
 FIXED_SIZE = 200
 SECTION_STORE = "data/processed/policy_store_section.jsonl"
 FIXED_STORE = "data/processed/policy_store_fixed.jsonl"
+
+EVAL_QUESTIONS = [
+    ("My food reached after an hour, do I get anything for the wait?", "P01"),
+    ("How long until the money is back in my bank account after cancelling?", "P02"),
+    ("They forgot to include my raita", "P03"),
+    ("The biryani was stone cold and soggy when it arrived", "P04"),
+    ("Amount debited from my UPI but the order did not go through", "P05"),
+    ("Can I pay by cash for a 3000 rupee order?", "P06"),
+    ("I changed my mind right after placing the order, any charge?", "P07"),
+    ("Can I use two coupons together?", "P08"),
+    ("I got a new SIM and need to update my registered number", "P09"),
+    ("The app freezes whenever I open the cart", "P10"),
+    ("Do Gold members pay delivery fee on small orders?", "P11"),
+    ("Nobody solved my issue for three days, who do I talk to?", "P12"),
+]
 
 # ---------------------------------------------------------------- D1 chunking
 def read_handbook(path=POLICIES):
@@ -107,13 +124,50 @@ def retrieve(query, k=3, store=None):
              "policies": store["rows"][i]["policies"], "text": store["rows"][i]["text"],
              "score": scores[i]} for i in order]
 
+# ---------------------------------------------------------------- D4 evaluate retrieval
+def keyword_words(s):
+    """Lowercased words of s without stop words."""
+    return {w for w in re.findall(r"[a-z0-9]+", s.lower()) if w not in ENGLISH_STOP_WORDS}
+
+
+def keyword_retrieve(query, chunks, k=3):
+    """Keyword baseline: score each chunk by how many distinct query words it contains (ties: earlier chunk)."""
+    q = keyword_words(query)
+    scored = sorted(enumerate(chunks), key=lambda ic: (-len(q & keyword_words(ic[1]["text"])), ic[0]))
+    return [{"id": c["id"], "policy_id": c["policy_id"], "policies": c.get("policies", [c["policy_id"]]),
+             "text": c["text"], "score": float(len(q & keyword_words(c["text"])))} for _, c in scored[:k]]
+
+
+def is_hit(results, target, k):
+    """True when the target policy is in the top k results (a fixed chunk counts if it overlaps the policy)."""
+    return any(target in r["policies"] for r in results[:k])
+
+
+def evaluate_retrieval(section_store, fixed_store, section_list):
+    """hit@1 and hit@3 of the three methods, plus the top-1 result of each method for every question."""
+    counts = {m: [0, 0] for m in ["section", "fixed", "keyword"]}
+    rows = []
+    for n, (q, target) in enumerate(EVAL_QUESTIONS, 1):
+        results = {"section": retrieve(q, 3, section_store), "fixed": retrieve(q, 3, fixed_store),
+                   "keyword": keyword_retrieve(q, section_list)}
+        row = {"#": n, "question": q, "correct": target}
+        for m, res in results.items():
+            counts[m][0] += is_hit(res, target, 1)
+            counts[m][1] += is_hit(res, target, 3)
+            top = res[0]
+            label = top["policy_id"] if m != "fixed" else f"{top['id']} ({'/'.join(top['policies'])})"
+            row[f"{m} top-1"] = f"{label} {'OK' if is_hit(res, target, 1) else 'miss'} ({top['score']:.3f})"
+        rows.append(row)
+    summary = pd.DataFrame({m: {"hit@1": f"{c[0]}/12 ({100 * c[0] / 12:.1f}%)",
+                                "hit@3": f"{c[1]}/12 ({100 * c[1] / 12:.1f}%)"} for m, c in counts.items()}).T
+    summary.index = ["Semantic, section chunks", "Semantic, fixed-size chunks", "Keyword baseline"]
+    return summary, pd.DataFrame(rows).set_index("#")
+
 
 if __name__ == "__main__":
     text = read_handbook()
-    section_store = build_store(section_chunks(text), SECTION_STORE)
-    fixed_store = build_store(fixed_chunks(text), FIXED_STORE)
-    print("Section matrix:", section_store["matrix"].shape, " Fixed matrix:", fixed_store["matrix"].shape)
-    both = np.vstack([section_store["matrix"], fixed_store["matrix"]])
-    print("Largest cosine difference over 30 pairs:", f"{check_cosine(both):.3e}")
-    for r in retrieve("They forgot to include my raita"):
-        print(r["id"], round(r["score"], 4), r["text"][:60])
+    section_store, fixed_store = load_store(SECTION_STORE), load_store(FIXED_STORE)
+    summary, table = evaluate_retrieval(section_store, fixed_store, section_chunks(text))
+    print(summary.to_string())
+    pd.set_option("display.width", 250)
+    print(table.drop(columns="question").to_string())
