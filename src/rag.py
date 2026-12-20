@@ -8,10 +8,12 @@ import pandas as pd
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
 from sklearn.metrics.pairwise import cosine_similarity
 
+from src.llm import REFUSAL, build_prompt, mock_llm
 from src.text import EMBED_DIM, embed
 
 POLICIES = "data/raw/policies.md"
 FIXED_SIZE = 200
+MIN_SCORE = 0.162  # midway between lowest in-scope (0.2139) and highest out-of-scope (0.1094) top-1 score
 SECTION_STORE = "data/processed/policy_store_section.jsonl"
 FIXED_STORE = "data/processed/policy_store_fixed.jsonl"
 
@@ -29,7 +31,8 @@ EVAL_QUESTIONS = [
     ("Do Gold members pay delivery fee on small orders?", "P11"),
     ("Nobody solved my issue for three days, who do I talk to?", "P12"),
 ]
-
+OUT_OF_SCOPE = ["What is the capital of Australia?", "Recommend a good laptop under 60000 rupees",
+                "How do I invest in mutual funds?"]
 # ---------------------------------------------------------------- D1 chunking
 def read_handbook(path=POLICIES):
     with open(path, encoding="utf-8") as f:
@@ -163,11 +166,46 @@ def evaluate_retrieval(section_store, fixed_store, section_list):
     summary.index = ["Semantic, section chunks", "Semantic, fixed-size chunks", "Keyword baseline"]
     return summary, pd.DataFrame(rows).set_index("#")
 
+# ---------------------------------------------------------------- D6 grounded answers and hallucination check
+def answer(query, store=None, min_score=None):
+    """Retrieve the top 3 chunks; if the top-1 score is below MIN_SCORE, mark the context insufficient.
+    Build the prompt, call mock_llm and return the answer, the sources and the top-1 score."""
+    min_score = MIN_SCORE if min_score is None else min_score
+    hits = retrieve(query, 3, store)
+    enough = hits[0]["score"] >= min_score
+    chunks = [{"id": h["policy_id"], "text": h["text"]} for h in hits] if enough else []
+    return {"answer": mock_llm(build_prompt(query, chunks)),
+            "sources": [h["policy_id"] for h in hits] if enough else [], "top1_score": hits[0]["score"]}
+
+
+def choose_min_score(store):
+    """MIN_SCORE from the evidence: halfway between the lowest in-scope and the highest out-of-scope
+    top-1 score if they do not overlap, otherwise just above the highest out-of-scope score."""
+    low_in = min(retrieve(q, 1, store)[0]["score"] for q, _ in EVAL_QUESTIONS)
+    high_out = max(retrieve(q, 1, store)[0]["score"] for q in OUT_OF_SCOPE)
+    value = (low_in + high_out) / 2 if low_in > high_out else high_out + 0.01
+    return round(value, 3), low_in, high_out
+
+
+def hallucination_check(store, min_score):
+    """Run answer() on the 12 in-scope and 3 out-of-scope questions and mark each correct or not."""
+    rows = []
+    for q, target in EVAL_QUESTIONS + [(q, None) for q in OUT_OF_SCOPE]:
+        a = answer(q, store, min_score)
+        ok = a["answer"] == REFUSAL if target is None else a["answer"].endswith(f"[{target}]")
+        rows.append({"question": q, "expected": target or "refuse", "top1_score": round(a["top1_score"], 4),
+                     "answer_ends": a["answer"][-30:], "correct": "yes" if ok else "NO"})
+    return pd.DataFrame(rows)
+
 
 if __name__ == "__main__":
-    text = read_handbook()
-    section_store, fixed_store = load_store(SECTION_STORE), load_store(FIXED_STORE)
-    summary, table = evaluate_retrieval(section_store, fixed_store, section_chunks(text))
-    print(summary.to_string())
+    store = load_store(SECTION_STORE)
+    value, low_in, high_out = choose_min_score(store)
+    print("Lowest in-scope top-1:", round(low_in, 4), " Highest out-of-scope top-1:", round(high_out, 4))
+    print("Chosen MIN_SCORE:", value)
+    check = hallucination_check(store, value)
     pd.set_option("display.width", 250)
-    print(table.drop(columns="question").to_string())
+    print(check.drop(columns="question").to_string())
+    print("In-scope correct:", (check["correct"][:12] == "yes").sum(), "of 12")
+    print("In-scope wrongly refused:", (check["answer_ends"][:12].str.endswith(REFUSAL[-30:])).sum())
+    print("Out-of-scope refused:", (check["correct"][12:] == "yes").sum(), "of 3")
