@@ -3,8 +3,10 @@ r"""Part F: the Swiggy Care Copilot API.
 Start it from the repository root with:
     .venv\Scripts\python.exe -m uvicorn app:app --port 8000
 """
+from typing import Literal
+
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.agent import run_agent
 from src.memory import Memory
@@ -22,11 +24,11 @@ class Order(BaseModel):
     order_date: str
     order_hour: int = Field(ge=0, le=23)
     city: str
-    city_tier: str
-    cuisine_category: str
-    membership_level: str
-    payment_mode: str
-    weather: str
+    city_tier: Literal["Metro", "Tier-2"]
+    cuisine_category: Literal["Biryani", "Chinese", "Desserts", "Fast Food", "North Indian", "South Indian"]
+    membership_level: Literal["Basic", "Silver", "Gold"]
+    payment_mode: Literal["Card", "Cash on Delivery", "UPI", "Wallet"]
+    weather: Literal["Clear", "Rain"]
     items_count: int = Field(gt=0)
     order_value_inr: float = Field(gt=0)
     delivery_distance_km: float = Field(ge=0)
@@ -41,10 +43,12 @@ class Order(BaseModel):
 
 
 class Ticket(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)     # so "   " counts as empty and is rejected
     text: str = Field(min_length=1)
 
 
 class Question(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     message: str = Field(min_length=1)
     session_id: str = Field(min_length=1)
 

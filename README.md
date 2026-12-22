@@ -1,4 +1,4 @@
-﻿# Swiggy Care Copilot
+# Swiggy Care Copilot
 
 ## Overview
 This project uses synthetic orders, tickets and a care policy handbook to predict refund requests, route support tickets, answer policy questions with citations, and run a care agent with tools and memory. It is served through a FastAPI app.
@@ -25,10 +25,12 @@ Run these from the project folder, in this order:
 14. `python -m uvicorn app:app --port 8000`, then in a second terminal `python -m src.api_log` (docs/api_log.md)
 
 ## Repository layout
-`src` holds the code, `app.py` the API, `data/raw` the generated files, `data/processed` the cleaned data, features, policy stores and batch predictions, `models` the saved models and registry, `prompts` the system prompt, and `docs` the reports.
+`src` holds the code (`python -m src.agent_eval` reruns the agent tests), `app.py` the API, `data/raw` the generated files, `data/processed` the cleaned data, features, policy stores and batch predictions, `models` the saved models and registry, `prompts` the system prompt, and `docs` the reports.
 
 ## Versions used
-Python 3.13.5. Every package is pinned in requirements.txt.
+Python 3.13.5, NumPy 2.3.5 and pandas 2.2.3 on Windows. Every package is pinned in requirements.txt. The generated data matches the counts in the brief.
+
+Retraining XGBoost on Linux with the same versions gives slightly different numbers (for example INR 6,465 instead of INR 6,300 at threshold 0.2). The champion and the threshold stay the same. The reports describe the saved models in `models`.
 
 ## Results summary
 
@@ -44,7 +46,7 @@ Python 3.13.5. Every package is pinned in requirements.txt.
 | C | Sentence embeddings + PyTorch MLP macro-F1 (chosen) | 0.9778 | C5, C6 |
 | D | Semantic search, section chunks: hit@1 / hit@3 | 10/12 (83.3%) / 11/12 (91.7%) | docs/rag_report.md, D4 |
 | D | Semantic search, fixed-size chunks: hit@1 / hit@3 | 10/12 (83.3%) / 11/12 (91.7%) | D4 |
-| D | Keyword baseline: hit@1 / hit@3 | 5/12 (41.7%) / 8/12 (66.7%) | D4 |
+| D | Keyword baseline: hit@1 / hit@3 (2 of the hit@3 are zero-score ties) | 5/12 (41.7%) / 8/12 (66.7%) | D4 |
 | D | Grounded answers: in-scope correct / out-of-scope refused | 10 of 12 / 3 of 3 (MIN_SCORE 0.162) | D6 |
 | E | Agent scenarios matching the expected result | 8 of 8 | docs/agent_report.md, E6 |
 
