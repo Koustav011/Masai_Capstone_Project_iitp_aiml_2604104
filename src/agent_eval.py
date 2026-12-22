@@ -30,6 +30,40 @@ SCENARIOS = [
 ]
 
 
+# Tests beyond the brief: (earlier messages in the session, message, tools expected, text the answer must contain).
+ORDER_TOOLS = ["get_order_details", "check_delay_compensation", "predict_refund_risk"]
+LATE_ORDER = "My order ORD000266 was very late."
+EXTRA_TESTS = [
+    ([], "What did I ask earlier about refunds?", ["memory.recall"], "not asked me anything earlier"),
+    ([], "How do I cancel before pickup?", ["search_policy"], ""),
+    ([], "Will ORD000047 get compensation? I asked before", ORDER_TOOLS, "INR 50"),
+    ([], "Remind me how late ORD000266 was.", ORDER_TOOLS, "INR 100"),
+    ([], "Remind me about ORD999999.", ["get_order_details"], "not found"),
+    ([], "MY ORDER ORD000266 WAS LATE.", ORDER_TOOLS, "INR 100"),
+    ([], "Hi, my food was cold and stale", ["search_policy"], ""),
+    ([LATE_ORDER], "My refund is not credited. How long do card refunds take?", ["search_policy"], "[P02]"),
+    ([LATE_ORDER, "ORD999999 never reached me"], "Will I get any compensation?", ORDER_TOOLS, "ORD000266"),
+    ([], "ORD000001 was late", ORDER_TOOLS, "delay of 29 minutes. That is under"),
+    ([], "ORD000009 was late", ORDER_TOOLS, "delay of 30 minutes. Under policy P01 this earns a wallet credit of INR 50"),
+    ([], "ORD003072 was late", ORDER_TOOLS, "delay of 59 minutes. Under policy P01 this earns a wallet credit of INR 50"),
+    ([], "ORD002098 was late", ORDER_TOOLS, "delay of 60 minutes. Under policy P01 this earns a wallet credit of INR 100"),
+]
+
+
+def run_extra_tests():
+    """Run each extra test in a fresh session and check the tools called and the answer."""
+    rows = []
+    for n, (earlier, message, tools, needle) in enumerate(EXTRA_TESTS, 1):
+        session = Memory()
+        for m in earlier:
+            run_agent(m, session)
+        out = run_agent(message, session)
+        ok = out["tools"] == tools and needle in out["answer"]
+        rows.append({"#": n, "earlier messages": " / ".join(earlier) or "-", "message": message,
+                     "tools": ", ".join(out["tools"]) or "none", "answer": out["answer"], "passes": "yes" if ok else "NO"})
+    return pd.DataFrame(rows)
+
+
 def run_script():
     """Run the 12 turns in one session and return one row per turn."""
     session, rows = Memory(), []
@@ -71,3 +105,4 @@ if __name__ == "__main__":
     for n in (3, 11, 12):
         print(f"Turn {n} answer:", script.loc[n - 1, "answer"])
     print(run_scenarios()[["#", "tools", "delay_min", "compensation_inr", "matches"]].to_string(index=False))
+    print(run_extra_tests()[["#", "message", "tools", "passes"]].to_string(index=False))
