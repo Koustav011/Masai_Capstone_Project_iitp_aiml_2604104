@@ -146,7 +146,7 @@ Confusion matrix (rows = true category):
 | true food_quality | 0 | 0 | 0 | 1 | 29 | 0 |
 | true app_or_account | 0 | 0 | 0 | 0 | 0 | 30 |
 
-The training and test loss fall together and end almost equal (0.079 and 0.083), so the network is not overfitting. Train accuracy (0.990) is only about one point above test accuracy (0.978), which confirms it generalises well to tickets it has not seen.
+The training and test loss fall together and end close (0.079 and 0.083), and train accuracy (0.990) is close to test accuracy (0.978), so there is no sign of overfitting on this split. However, 105 of the 180 test tickets have the same cleaned text as a training ticket, because the generator reuses sentences, so the score says little about completely new wording.
 
 ## C6. Comparison and error analysis
 
@@ -169,6 +169,6 @@ The training and test loss fall together and end almost equal (0.079 and 0.083),
 | 5 | TF-IDF + LR | refund shows processed but I have not received it in my bank, also transaction declined error but balance reduced, thanks | refund_status | payment_failure | Vocabulary overlap: 'transaction declined' and 'balance reduced' are payment_failure words. |
 | 6 | TF-IDF + LR | MY COLD COFFEE WAS NOT IN THE PACKAGE AT ALL, ALSO THE DELIVERY PARTNER IS TAKING FOREVER AND THE TRACKER IS STUCK order #ORD000288 @support #worstservice | wrong_or_missing_item | late_delivery | Second complaint: 'delivery partner taking forever' is typical late_delivery wording and outweighed the missing item. |
 
-Chosen for routing in Parts E and F: **Embeddings + MLP** (saved in `models/ticket_router.json`). It has the higher macro-F1 (0.9778 against 0.95) and is better on all 6 categories. Because it works on meaning rather than exact words, it copes better with new phrasings, at the cost of a one-time model download and slower answers. This choice is made on the test set, as the brief allows, so its score is slightly optimistic.
+Chosen for routing in Parts E and F: **Embeddings + MLP** (saved in `models/ticket_router.json`). It has the higher macro-F1 (0.9778 against 0.9500) and the better F1 on 6 of the 6 categories. It compares meaning rather than exact words, so it should cope better with new phrasings, at the cost of a one-time model download and slower answers. This choice is made on the test set, as the brief allows, so its score is slightly optimistic.
 
 Check: `classify_ticket("my order has not arrived and it is late")` returns `('late_delivery', 0.9853341579437256)`.

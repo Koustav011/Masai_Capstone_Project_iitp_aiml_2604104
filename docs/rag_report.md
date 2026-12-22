@@ -55,6 +55,8 @@ A fixed-size chunk counts as correct when it overlaps the correct policy section
 | Semantic, fixed-size chunks | 10/12 (83.3%) | 11/12 (91.7%) |
 | Keyword baseline | 5/12 (41.7%) | 8/12 (66.7%) |
 
+Note on the keyword baseline: ties go to the earlier policy, so 2 of its hit@3 results (Q1, Q3) reached the top three with no matching word at all.
+
 Top-1 result of each method (score in brackets):
 
 | # | question | correct | section top-1 | fixed top-1 | keyword top-1 |
@@ -74,13 +76,16 @@ Top-1 result of each method (score in brackets):
 
 ### Where and why methods failed
 
-- Q1: semantic retrieval ranked P04 first instead of P01. Likely reason: the question starts with 'My food', which pulls it toward P04 Food Quality; the 'after an hour' delay is the real point but carries less weight in the sentence embedding.
-- Q2: keyword baseline failed, semantic found P02. Vocabulary gap: 'money back' / 'bank account' versus 'refund' / 'original payment method'.
-- Q3: keyword baseline failed, semantic found P03. Vocabulary gap: 'forgot to include' versus 'missing or incorrect item'.
-- Q5: keyword baseline failed, semantic found P05. Vocabulary gap: 'debited' / 'did not go through' versus 'deducted' / 'not confirmed'.
-- Q6: keyword baseline failed, semantic found P06. Vocabulary gap: 'pay by cash' versus 'Cash on Delivery'.
-- Q8: keyword baseline failed, semantic found P08. Vocabulary gap: 'coupons' versus 'promo code'.
-- Q12: semantic retrieval ranked P10 first instead of P12. Likely reason: 'my issue' and 'nobody solved' sound like a technical fault, so it lands on P10 App Problems; the handbook speaks of 'unresolved' tickets and 'escalation', words the question never uses.
+- Q1: keyword baseline failed, semantic search found P01 (fixed-size chunks). Vocabulary gap: 'reached after an hour' / 'wait' versus 'arrives 60 minutes or more after the promised ETA'.
+- Q1: section chunks ranked P04 first instead of P01. Likely reason: the question starts with 'My food', which pulls it toward P04 Food Quality; the 'after an hour' delay is the real point but carries less weight in the sentence embedding.
+- Q2: keyword baseline failed, semantic search found P02 (section chunks and fixed-size chunks). Vocabulary gap: 'money back' / 'bank account' versus 'refund' / 'original payment method'.
+- Q3: keyword baseline failed, semantic search found P03 (section chunks and fixed-size chunks). Vocabulary gap: 'forgot to include' versus 'missing or incorrect item'.
+- Q5: keyword baseline failed, semantic search found P05 (section chunks and fixed-size chunks). Vocabulary gap: 'debited' / 'did not go through' versus 'deducted' / 'not confirmed'.
+- Q6: keyword baseline failed, semantic search found P06 (section chunks and fixed-size chunks). Vocabulary gap: 'pay by cash' versus 'Cash on Delivery'.
+- Q8: keyword baseline failed, semantic search found P08 (section chunks and fixed-size chunks). Vocabulary gap: 'coupons' versus 'promo code'.
+- Q11: fixed-size chunks ranked F07 (P06/P07) first instead of P11. Likely reason: the Gold rule is cut in two: F12 ends with 'Gold members get free delive' and F13 starts with 'ry on orders above 199 INR', so no chunk holds the whole rule, and F07 wins with its text about orders and payment.
+- Q12: fixed-size chunks ranked F12 (P10/P11) first instead of P12. Likely reason: the escalation rule is cut across F13 ('stays unresolved for') and F14 ('48 hours is escalated'), so neither half matches well, and F12 wins because it mentions a problem that continues and a ticket.
+- Q12: section chunks ranked P10 first instead of P12. Likely reason: 'my issue' and 'nobody solved' sound like a technical fault, so it lands on P10 App Problems; the handbook speaks of 'unresolved' tickets and 'escalation', words the question never uses.
 
 ## D5. Prompt and mock LLM
 
@@ -111,10 +116,15 @@ Evidence for MIN_SCORE: the lowest top-1 score among the 12 in-scope questions i
 - In-scope questions answered with the correct policy ID: 10 of 12.
 - In-scope questions wrongly refused by this threshold: 0.
 - Out-of-scope questions correctly refused: 3 of 3.
-- The two in-scope misses (Q1 and Q12) are answered from the wrong policy, not refused: their top-1 score is well above MIN_SCORE, so a score threshold cannot catch a wrong-but-confident match.
+- In-scope misses (Q1, Q12) are answered from the wrong policy, not refused: their top-1 score is above MIN_SCORE, so a score threshold cannot catch a wrong-but-confident match.
 
 ## D7. RAG versus fine-tuning
 
-The care handbook changes often: a threshold such as 30 minutes for a 50 INR credit and 60 minutes for 100 INR can change next month. With retrieval, the answer is read from the current text at question time, so a policy change is one edit to `policies.md` and a rebuild of the 12-vector store, which takes seconds. A fine-tuned model would carry the old numbers inside its weights; every change would need new training examples, a retraining run and new tests, and in between it would confidently quote the old rule. Retrieval also lets every answer cite its policy ID, so a care agent can check it, and lets the system refuse when nothing relevant is found.
-
-A trained model is the better tool for the refund-risk score in Part B. No document says which order will end in a refund; the answer is a pattern learned from 4,000 past orders (delay, restaurant rating, tenure), which only a model trained on labelled outcomes can estimate.
+- The handbook changes often: the 30-minute and 60-minute delay limits could change next month.
+- With retrieval, the answer is read from the current policy text at question time.
+- A policy change is then one edit to the handbook and a rebuild of 12 vectors, which takes seconds.
+- A fine-tuned model keeps the old numbers in its weights until it is trained again.
+- Every change would need new examples, a training run and new tests.
+- Until then it would confidently quote the old rule.
+- Retrieval also cites the policy ID, so a care agent can check the answer, and it can refuse.
+- A trained model is the better tool for refund risk (Part B): no document says which order will end in a refund, so the pattern has to be learned from past orders.

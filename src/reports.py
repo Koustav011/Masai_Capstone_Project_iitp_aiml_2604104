@@ -51,7 +51,7 @@ def cleaning_lines(raw):
         "### Duplicates",
         "",
         "Exact duplicate rows are removed, keeping the first copy. "
-        "All 21 columns, including order_id, wereidentical, so duplicate records were removed to avoid double counting",
+        "All 21 columns, including order_id, were identical, so the extra copies were removed to avoid double counting.",
         "",
         "### Dates",
         "",
@@ -100,7 +100,8 @@ def feature_lines():
         "### Membership level encoding",
         "",
         "Mapping: Basic = 0, Silver = 1, Gold = 2. "
-        "Alphabetical sorting gives Basic = 0, Gold = 1 and Silver = 2. This gives the wrong order because Gold is the highest membership level.",
+        "Alphabetical coding gives Basic = 0, Gold = 1 and Silver = 2, which puts Gold below Silver. "
+        "A model would then read the middle level as the highest, although Gold is the top membership.",
         "",
         "### No scaling here",
         "",
@@ -133,6 +134,9 @@ def segment_lines():
     """Markdown lines for Part B task 1 (customer segments)."""
     from src.segments import build_segments
     k_table, seg_profile = build_segments()
+    sil, inertia = k_table["silhouette"], k_table["inertia"]
+    best_k, second_k = sil.nlargest(2).index
+    drop = {k: 100 * (1 - inertia[k] / inertia[k - 1]) for k in (3, 4)}
     return [
         "## B1. Customer segments (src/segments.py)",
         "",
@@ -141,7 +145,10 @@ def segment_lines():
         "",
         to_markdown_table(k_table.round(4)),
         "",
-        "K = 3 has the highest silhouette score of 0.700, followed by K = 4 with 0.582. Inertia drops by 68.4% from K = 2 to 3 and only 22.2% from K = 3 to 4. This shows that adding more groups after K = 3 gives less improvement. The three groups represent new and occasional customers, regular customers and customers who place high-value orders."
+        f"K = {best_k} has the highest silhouette score ({sil[best_k]:.3f}), followed by K = {second_k} ({sil[second_k]:.3f}). "
+        f"Inertia drops by {drop[3]:.1f}% from K = 2 to 3 but only {drop[4]:.1f}% from K = 3 to 4, so extra groups after 3 "
+        "add little. The three groups are easy to describe: new and occasional customers, frequent regulars, and "
+        "customers who place high-value orders.",
         "",
         "### Segment profiles",
         "",
@@ -168,7 +175,9 @@ def split_baseline_lines():
         "",
         f"Always predicting no refund gives test accuracy {acc:.5f} but catches 0 of the "
         f"{int(m['FN'] + m['TP'])} refund requests. "
-        "About 89% of orders have no refund requests, so a model that always predicts no refund can still achieve high accuracy. However, it would miss all 85 refund requests, making accuracy alone a poor measure of model performance.",
+        f"About {100 * acc:.0f}% of orders have no refund request, so a model that never predicts a refund still looks accurate. "
+        f"It would miss all {int(m['FN'] + m['TP'])} refund requests, which are the cases the care team needs, so accuracy "
+        "is a poor measure here.",
         "",
         "Logistic regression (StandardScaler fitted on the training part only, inside a pipeline), "
         "test set, threshold 0.5:",
@@ -189,7 +198,13 @@ def model_comparison_lines():
     train, test = split_data()
     table, fitted = compare_models(train, test)
     oob = fitted["Random forest"].oob_score_
-    cols = ["train_auc", "cv_auc_mean", "cv_auc_std", "gap", "precision", "recall", "f1", "roc_auc"]
+    verdicts = []
+    for name, row in table.iterrows():
+        verdict = "strong overfitting" if row["gap"] > 0.1 else "little sign of overfitting"
+        verdicts.append(f"- {name}: training AUC {row['train_auc']:.3f}, CV AUC {row['cv_auc_mean']:.3f}, "
+                        f"gap {row['gap']:.3f}: {verdict}.")
+    best_cv = table["cv_auc_mean"].astype(float).idxmax()
+    cols = ["TN", "FP", "FN", "TP", "train_auc", "cv_auc_mean", "cv_auc_std", "gap", "precision", "recall", "f1", "roc_auc"]
     return [
         "## B4. Random forest, XGBoost and 5-fold cross-validation",
         "",
@@ -200,7 +215,11 @@ def model_comparison_lines():
         "",
         f"Random forest out-of-bag accuracy: {oob:.4f}.",
         "",
-        "Random Forest and XGBoost showed signs of overfitting as both scored nearly 1.0 on training data but had much lower cross-validation scores, with a gap of around 0.27. Logistic Regression performed better with the highest CV AUC of 0.763 and the smallest gap of 0.028.",
+        "Does the gap between training and cross-validated AUC suggest overfitting?",
+        "",
+    ] + verdicts + [
+        "",
+        f"{best_cv} has the highest CV AUC of the three untuned models.",
         "",
     ]
 
@@ -211,7 +230,10 @@ def tuning_lines():
     table, grid, rand, champion, champion_model = tune_models(train, test)
     xgb_params = {k: round(float(v), 4) if isinstance(v, float) else v
                   for k, v in rand.best_params_.items()}
-    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
+    cv = table["cv_avg_precision"].astype(float)
+    logit = "Logistic regression (untuned)"
+    compare = "higher than" if cv[logit] > cv[champion] else "not higher than"
+    cols = ["TN", "FP", "FN", "TP", "cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
     return [
         "## B5. Tuning",
         "",
@@ -229,7 +251,16 @@ def tuning_lines():
         f"Champion: **{champion}** (highest CV average precision of the two tuned models; "
         "test numbers were not used to choose).",
         "",
-        "Average precision was used because refund requests are less common, and accuracy alone can be misleading. Tuned XGBoost was selected as the best of the two tuned models, but its test AUC was slightly lower than that of untuned Logistic Regression.",
+        "Average precision was chosen because only about 1 order in 10 ends in a refund: it measures how well the model "
+        "ranks those few refunds above the rest, while accuracy would reward predicting no refund every time.",
+        "",
+        "Rule for the champion, which does not use any test score: only the two models tuned in this task compete, because "
+        "the brief asks for them to be tuned and compared here. The untuned logistic regression is the reference "
+        "baseline and is saved separately as model v1.",
+        "",
+        f"Limitation: the baseline's CV average precision ({cv[logit]:.4f}) is {compare} the champion's ({cv[champion]:.4f}). "
+        "Under a rule that let all three models compete, the highest of these scores would win, so tuning XGBoost "
+        "did not bring a clear gain over the simple model on this data.",
         "",
     ], champion_model
 
@@ -240,6 +271,7 @@ def threshold_lines(champion_model):
     prob = champion_model.predict_proba(model_inputs(test))[:, 1]
     th = threshold_table(test[TARGET], prob)
     best = float(th.loc[th["cost_inr"].idxmin(), "threshold"])
+    cost = th.set_index("threshold")["cost_inr"].astype(float)
     return [
         "## B6. Decision threshold with a cost",
         "",
@@ -250,7 +282,9 @@ def threshold_lines(champion_model):
         "",
         f"Cheapest threshold: **{best}**, saved as `RISK_THRESHOLD = {best}` in `src/predict.py`.",
         "",
-        "A threshold of 0.2 was selected because missing a refund request costs more than a false alarm, reducing the total cost from INR 8,175 to INR 6,300. However, selecting the threshold on the test data may give overly optimistic results on new orders.",
+        f"A missed refund costs {COST_FN / COST_FP:.0f} times as much as a false alarm, so a low threshold that catches more "
+        f"refunds is cheapest: INR {cost[best]:,.0f} at {best}, against INR {cost[0.5]:,.0f} at 0.5. Limitation: the "
+        "threshold was chosen on the test set, as the brief asks, so the cost on new orders may be higher.",
         "",
     ]
 
@@ -261,6 +295,10 @@ def interpretation_lines():
     coefs = l1_l2_coefficients(train)
     removed = list(coefs.index[coefs["L1 coefficient"] == 0])
     imp = forest_importance(train, test)
+    weak = [f for f in imp.index if imp.loc[f, "permutation_mean"] < 0.005]
+    strong = [f for f in imp.sort_values("permutation_mean", ascending=False).index if f not in weak]
+    from src.train import compare_models
+    oob = compare_models(train, test)[1]["Random forest"].oob_score_
     return [
         "## B7. Regularization and interpretation",
         "",
@@ -274,12 +312,19 @@ def interpretation_lines():
         "",
         to_markdown_table(coefs.head(10).round(4)),
         "",
+        f"Random forest out-of-bag score (accuracy): {oob:.4f}.",
+        "",
         "Random forest (untuned, 300 trees): top 10 features by impurity importance, with "
         "permutation importance on the test set (drop in ROC AUC, 10 repeats):",
         "",
         to_markdown_table(imp.round(4)),
         "",
-        "Delivery delay and restaurant rating were the most important factors, as customers are more likely to request refunds for late deliveries or poor service. Order value, distance and customer tenure ranked high, but shuffling their values had little effect on the model's performance.",
+        "Features with a real effect when shuffled: " + ", ".join(f"`{f}`" for f in strong) + ". This makes business sense: "
+        "customers ask for refunds when food is late or comes from a poorly rated restaurant.",
+        "",
+        "Features that carry no real signal here (shuffling them lowers ROC AUC by less than 0.005, or not at all): "
+        + ", ".join(f"`{f}`" for f in weak) + ". They rank high on impurity only because they have many different values "
+        "to split on. Correlated features can share an effect, so this describes this model, not every possible one.",
         "",
     ]
 
@@ -291,6 +336,8 @@ def fairness_lines(champion_model):
     prob = champion_model.predict_proba(model_inputs(test))[:, 1]
     fair = fairness_table(test, prob, RISK_THRESHOLD)
     gap = (fair.loc["Metro"] - fair.loc["Tier-2"]).abs()
+    metro, tier2 = fair.loc["Metro"], fair.loc["Tier-2"]
+    delay = test.groupby("city_tier")["delay_min"].mean()
     return [
         "## B8. Fairness check (city_tier)",
         "",
@@ -301,7 +348,20 @@ def fairness_lines(champion_model):
         f"- Demographic parity gap (share flagged as risky): {gap['flagged_pct']:.2f} percentage points.",
         f"- Equalized odds: recall gap {gap['recall']:.4f}, precision gap {gap['precision']:.4f}.",
         "",
-        "Each gap was checked separately. Demographic parity gap (6.17 points): Tier-2 orders are flagged more often (16.3% vs 10.1%), which is acceptable because Tier-2 orders have longer delivery delays on average, a real refund driver. Recall gap (0.05): small, and Tier-2 recall is slightly higher (0.50 vs 0.45), so Tier-2 refund risks are not missed more often; acceptable. Precision gap (0.14): Tier-2 gets more false alarms (0.33 vs 0.47), so more Tier-2 orders get checks they do not need; acceptable for now as long as a flag only leads to a review, but it should be watched. All three gaps rest on only 18 Tier-2 refunds, so a few orders can change them; if any gap grows in monitoring, I would check the data for bias and retrain.",
+        f"- Demographic parity gap ({gap['flagged_pct']:.2f} points): {tier2['flagged_pct']:.1f}% of Tier-2 orders are flagged "
+        f"against {metro['flagged_pct']:.1f}% of Metro orders. Acceptable, because Tier-2 orders are later on average "
+        f"({delay['Tier-2']:.1f} against {delay['Metro']:.1f} minutes of delay) and delay is a real refund driver.",
+        f"- Recall gap ({gap['recall']:.2f}): {tier2['recall']:.2f} for Tier-2 against {metro['recall']:.2f} for Metro. "
+        "Acceptable, because the gap is small.",
+        f"- Precision gap ({gap['precision']:.2f}): {tier2['precision']:.2f} for Tier-2 against {metro['precision']:.2f} for Metro, "
+        "so Tier-2 gets more false alarms. Acceptable only while a flag leads to a human check and nothing else.",
+        "",
+        f"All three gaps are indicative only: the test set has {int(tier2['refunds'])} refunds in {int(tier2['test_orders'])} Tier-2 "
+        f"orders and {int(metro['refunds'])} in {int(metro['test_orders'])} Metro orders.",
+        "",
+        "Mitigation I would try if a gap were not acceptable: choose a separate threshold for each city tier, using "
+        "cross-validated predictions on the training part only, so that both tiers get a similar false-alarm rate "
+        "among orders with a similar delay.",
         "",
     ]
 
@@ -421,6 +481,10 @@ def text_classifier_lines(train, test):
     table1, f1_1 = per_class_metrics(test["category"], pred1)
     losses, pred2, train_acc, test_acc = train_mlp(train, test)
     table2, f1_2 = per_class_metrics(test["category"], pred2)
+    from src.text import light_clean
+    seen = set(train["ticket_text"].map(light_clean))
+    repeated = int(test["ticket_text"].map(light_clean).isin(seen).sum())
+    last = losses.iloc[-1]
     return [
         "## C4. Classifier 1: TF-IDF + logistic regression",
         "",
@@ -463,9 +527,11 @@ def text_classifier_lines(train, test):
         "",
         to_markdown_table(confusion_table(test["category"], pred2)),
         "",
-        "The training and test loss fall together and end almost equal (0.079 and 0.083), so the network "
-        "is not overfitting. Train accuracy (0.990) is only about one point above test accuracy (0.978), "
-        "which confirms it generalises well to tickets it has not seen.",
+        f"The training and test loss fall together and end close ({last['train_loss']:.3f} and "
+        f"{last['test_loss_monitor_only']:.3f}), and train accuracy ({train_acc:.3f}) is close to test accuracy "
+        f"({test_acc:.3f}), so there is no sign of overfitting on this split. However, {repeated} of the {len(test)} test "
+        "tickets have the same cleaned text as a training ticket, because the generator reuses sentences, so the score "
+        "says little about completely new wording.",
         "",
     ]
 
@@ -479,17 +545,26 @@ def text_comparison_lines(test):
     save_router(chosen)
     first = "Embeddings + MLP" if mlp_wins else "TF-IDF + LR"
     errors = wrong_predictions(test, preds, first)
-    causes = [
-    "Second complaint: the 'also' part about a wrong item outweighed the refund request.",
-    "Second complaint: the 'also' part about the app crashing outweighed the refund request.",
-    "Second complaint plus vocabulary overlap: 'refund' is a strong refund_status word, so it outweighed the cold food.",
-    "Second complaint: the 'also' part about the promo code screen outweighed the late delivery.",
-    "Vocabulary overlap: 'transaction declined' and 'balance reduced' are payment_failure words.",
-    "Second complaint: 'delivery partner taking forever' is typical late_delivery wording and outweighed the missing item.",
-    ]
+    causes = {     # keyed by (true, predicted), so a cause can never land on the wrong ticket
+        ("refund_status", "wrong_or_missing_item"):
+            "Second complaint: the 'also' part about a wrong item outweighed the refund request.",
+        ("refund_status", "app_or_account"):
+            "Second complaint: the 'also' part about the app crashing outweighed the refund request.",
+        ("food_quality", "refund_status"):
+            "Second complaint plus vocabulary overlap: 'refund' is a strong refund_status word, so it outweighed the cold food.",
+        ("late_delivery", "app_or_account"):
+            "Second complaint: the 'also' part about the promo code screen outweighed the late delivery.",
+        ("refund_status", "payment_failure"):
+            "Vocabulary overlap: 'transaction declined' and 'balance reduced' are payment_failure words.",
+        ("wrong_or_missing_item", "late_delivery"):
+            "Second complaint: 'delivery partner taking forever' is typical late_delivery wording and outweighed the missing item.",
+    }
     rows = ["| # | classifier | ticket text | true | predicted | likely cause |", "|---|---|---|---|---|---|"]
-    rows += [f"| {i + 1} | {r.classifier} | {r.ticket_text} | {r.true} | {r.predicted} | {causes[i]} |"
-             for i, r in enumerate(errors.itertuples())]
+    rows += [f"| {i} | {e.classifier} | {e.ticket_text} | {e.true} | {e.predicted} | "
+             f"{causes.get((e.true, e.predicted), 'NOT YET EXPLAINED: read this ticket and add a cause')} |"
+             for i, e in enumerate(errors.itertuples(), 1)]
+    other = [c for c in comparison.columns if c != first][0]
+    f1, wins = comparison.loc["macro-F1"], int((comparison[first] > comparison[other])[:-1].sum())
     return [
         "## C6. Comparison and error analysis",
         "",
@@ -498,7 +573,10 @@ def text_comparison_lines(test):
     ] + rows + [
         "",
         f"Chosen for routing in Parts E and F: **{first}** (saved in `models/ticket_router.json`). "
-        "It has the higher macro-F1 (0.9778 against 0.95) and is better on all 6 categories. Because it works on meaning rather than exact words, it copes better with new phrasings, at the cost of a one-time model download and slower answers. This choice is made on the test set, as the brief allows, so its score is slightly optimistic.",
+        f"It has the higher macro-F1 ({f1[first]:.4f} against {f1[other]:.4f}) and the better F1 on {wins} of the 6 categories. "
+        "It compares meaning rather than exact words, so it should cope better with new phrasings, at the cost of a "
+        "one-time model download and slower answers. This choice is made on the test set, as the brief allows, so its "
+        "score is slightly optimistic.",
         "",
         f"Check: `classify_ticket(\"my order has not arrived and it is late\")` returns "
         f"`{classify_ticket('my order has not arrived and it is late')}`.",
@@ -544,6 +622,14 @@ SEMANTIC_MISS_NOTES = {
 }
 
 
+FIXED_MISS_NOTES = {
+    11: "the Gold rule is cut in two: F12 ends with 'Gold members get free delive' and F13 starts with 'ry on orders "
+        "above 199 INR', so no chunk holds the whole rule, and F07 wins with its text about orders and payment",
+    12: "the escalation rule is cut across F13 ('stays unresolved for') and F14 ('48 hours is escalated'), so neither "
+        "half matches well, and F12 wins because it mentions a problem that continues and a ticket",
+}
+
+
 def rag_chunking_lines(text, sec, fix):
     """Section 1: chunk counts and three fixed-size chunks cut mid-word."""
     from src.rag import mid_word_chunks, FIXED_SIZE
@@ -583,14 +669,21 @@ def rag_evaluation_lines(section_store, fixed_store, sec):
     """Section 4: hit@1 / hit@3 of the three methods, the per-question table and the failure notes."""
     from src.rag import EVAL_QUESTIONS, evaluate_retrieval, retrieve, keyword_retrieve, is_hit
     summary, table = evaluate_retrieval(section_store, fixed_store, sec)
-    notes = []
+    notes, zero = [], []
     for n, (q, target) in enumerate(EVAL_QUESTIONS, 1):
         sem = retrieve(q, 3, section_store)
         kw = keyword_retrieve(q, sec)
-        if is_hit(sem, target, 1) and not is_hit(kw, target, 1):
-            notes.append(f"- Q{n}: keyword baseline failed, semantic found {target}. Vocabulary gap: {GAP_NOTES[n]}.")
+        fix = retrieve(q, 3, fixed_store)
+        found_by = [name for name, res in [("section chunks", sem), ("fixed-size chunks", fix)] if is_hit(res, target, 1)]
+        if is_hit(kw, target, 3) and not any(target in c["policies"] and c["score"] > 0 for c in kw):
+            zero.append(f"Q{n}")
+        if found_by and not is_hit(kw, target, 1):
+            notes.append(f"- Q{n}: keyword baseline failed, semantic search found {target} ({' and '.join(found_by)}). Vocabulary gap: {GAP_NOTES[n]}.")
+        if not is_hit(fix, target, 1):
+            notes.append(f"- Q{n}: fixed-size chunks ranked {fix[0]['id']} ({'/'.join(fix[0]['policies'])}) first instead of "
+                         f"{target}. Likely reason: {FIXED_MISS_NOTES.get(n, 'the policy text is split across chunks')}.")
         if not is_hit(sem, target, 1):
-            notes.append(f"- Q{n}: semantic retrieval ranked {sem[0]['policy_id']} first instead of {target}. "
+            notes.append(f"- Q{n}: section chunks ranked {sem[0]['policy_id']} first instead of {target}. "
                          f"Likely reason: {SEMANTIC_MISS_NOTES.get(n, 'the question shares more meaning with another policy')}.")
     rows = ["| # | question | correct | section top-1 | fixed top-1 | keyword top-1 |", "|---|---|---|---|---|---|"]
     rows += [f"| {i} | {r['question']} | {r['correct']} | {r['section top-1']} | {r['fixed top-1']} | "
@@ -599,7 +692,9 @@ def rag_evaluation_lines(section_store, fixed_store, sec):
             "A fixed-size chunk counts as correct when it overlaps the correct policy section. The keyword baseline "
             "scores each section chunk by the number of distinct query words it contains, after lowercasing and "
             "removing scikit-learn's English stop words.", "",
-            to_markdown_table(summary), "", "Top-1 result of each method (score in brackets):", ""] + rows + [
+            to_markdown_table(summary), "",
+            f"Note on the keyword baseline: ties go to the earlier policy, so {len(zero)} of its hit@3 results "
+            f"({', '.join(zero) or 'none'}) reached the top three with no matching word at all.", "", "Top-1 result of each method (score in brackets):", ""] + rows + [
             "", "### Where and why methods failed", ""] + notes + [""]
 
 
@@ -611,6 +706,7 @@ def rag_answer_lines(section_store):
     check = hallucination_check(section_store, MIN_SCORE)
     n_in = int((check["correct"][:12] == "yes").sum())
     n_out = int((check["correct"][12:] == "yes").sum())
+    missed = [f"Q{i + 1}" for i in range(12) if check["correct"][i] != "yes"]
     refused = int(check["answer_ends"][:12].str.endswith(REFUSAL[-30:]).sum())
     rows = ["| question | expected | top-1 score | correct |", "|---|---|---|---|"]
     rows += [f"| {r.question} | {r.expected} | {r.top1_score:.4f} | {r.correct} |" for r in check.itertuples()]
@@ -629,23 +725,22 @@ def rag_answer_lines(section_store):
             f"- In-scope questions answered with the correct policy ID: {n_in} of 12.",
             f"- In-scope questions wrongly refused by this threshold: {refused}.",
             f"- Out-of-scope questions correctly refused: {n_out} of 3.",
-            "- The two in-scope misses (Q1 and Q12) are answered from the wrong policy, not refused: their top-1 "
-            "score is well above MIN_SCORE, so a score threshold cannot catch a wrong-but-confident match.", ""]
+            f"- In-scope misses ({', '.join(missed) or 'none'}) are answered from the wrong policy, not refused: their top-1 "
+            "score is above MIN_SCORE, so a score threshold cannot catch a wrong-but-confident match.", ""]
 
 
 def rag_finetune_lines():
     """Section 7: RAG versus fine-tuning."""
     return ["## D7. RAG versus fine-tuning", "",
-            "The care handbook changes often: a threshold such as 30 minutes for a 50 INR credit and 60 minutes for "
-            "100 INR can change next month. With retrieval, the answer is read from the current text at question "
-            "time, so a policy change is one edit to `policies.md` and a rebuild of the 12-vector store, which takes "
-            "seconds. A fine-tuned model would carry the old numbers inside its weights; every change would need new "
-            "training examples, a retraining run and new tests, and in between it would confidently quote the old "
-            "rule. Retrieval also lets every answer cite its policy ID, so a care agent can check it, and lets the "
-            "system refuse when nothing relevant is found.", "",
-            "A trained model is the better tool for the refund-risk score in Part B. No document says which order "
-            "will end in a refund; the answer is a pattern learned from 4,000 past orders (delay, restaurant rating, "
-            "tenure), which only a model trained on labelled outcomes can estimate.", ""]
+            "- The handbook changes often: the 30-minute and 60-minute delay limits could change next month.",
+            "- With retrieval, the answer is read from the current policy text at question time.",
+            "- A policy change is then one edit to the handbook and a rebuild of 12 vectors, which takes seconds.",
+            "- A fine-tuned model keeps the old numbers in its weights until it is trained again.",
+            "- Every change would need new examples, a training run and new tests.",
+            "- Until then it would confidently quote the old rule.",
+            "- Retrieval also cites the policy ID, so a care agent can check the answer, and it can refuse.",
+            "- A trained model is the better tool for refund risk (Part B): no document says which order will end in a "
+            "refund, so the pattern has to be learned from past orders.", ""]
 
 
 def write_rag_report(path="docs/rag_report.md"):
@@ -689,13 +784,15 @@ def agent_rule_lines():
             "instead of raising.", "",
             "## E2. The agent loop and its rule table", "",
             "`run_agent(message, session)` in `src/agent.py` runs four stages. **Perceive**: the raw text, any "
-            "`ORD...` token found by a regular expression, and the category from `classify_ticket`. **Reason**: the "
+            "possible order ID (ORD followed by a digit) found by a regular expression, and the category from `classify_ticket`. **Reason**: the "
             "rules below are checked from top to bottom and the first match decides; the reason is written as a "
             "Thought. **Act**: the chosen tools are called. **Observe**: tool results, key facts and recalled turns "
             "go into the Context of `build_prompt`, and `mock_llm` writes the answer. Every trace entry has the keys "
             "thought, action, action_input and observation.", ""] + rows + [
-            "", "The class label only matters for R4 (class late_delivery lets a remembered order ID be used); any "
-            "well-formed order ID in the message triggers R4 whatever the class.", ""]
+            "", "The class label only matters for R5 (class late_delivery lets a remembered order ID be used); any "
+            "well-formed order ID in the message triggers R3 whatever the class. R3 comes before the memory rule, so "
+            "words such as 'remind me' cannot hide an order ID. If an order is not found, it is not kept as the "
+            "remembered order.", ""]
 
 
 def agent_validation_lines():
@@ -721,11 +818,12 @@ def agent_session_lines():
     return ["## E4. Memory", "",
             "`src/memory.py` has a `Memory` class with three parts. The **conversation buffer** keeps every turn as "
             "{role, text}. The **key facts** dictionary holds name ('I am' / 'My name is'), city ('from') and the last "
-            "order ID, always read with `.get()` and a default. The **vector memory** embeds every user turn with "
+            "order ID that was found, always read with `.get()` and a default. The **vector memory** embeds every user turn with "
             "all-MiniLM-L6-v2 and `recall(query, k=2)` returns the most similar past turns by cosine similarity. "
             f"`history_for_prompt()` returns only the most recent turns that fit in MAX_CONTEXT_TOKENS = "
             f"{MAX_CONTEXT_TOKENS} words; older turns leave the buffer view but stay in the key facts and vector "
-            "memory. Every prompt gets the key facts, the buffer view and any recalled turns.", "",
+            "memory. Every prompt with a usable context gets the key facts, the buffer view and up to two recalled turns; "
+            "when no policy is close enough, the context is only marked insufficient so that the refusal is exact.", "",
             "## E5. Scripted 12-turn session", ""] + md_rows(
         script, ["turn", "user", "answer", "tools", "buffer_tokens", "older_turns_dropped", "recalled"]) + [
             "",
@@ -739,29 +837,31 @@ def agent_session_lines():
 
 def agent_scenario_lines():
     """Section 6: the eight scenarios."""
-    from src.agent_eval import run_scenarios
+    from src.agent_eval import run_extra_tests, run_scenarios
     table = run_scenarios()
+    extra = run_extra_tests()
+    passed = int((extra["passes"] == "yes").sum())
     ok = int((table["matches"] == "yes").sum())
     return ["## E6. Scenario evaluation (fresh session each)", ""] + md_rows(
         table, ["#", "message", "tools", "delay_min", "compensation_inr", "expected", "matches"]) + [
             "", f"{ok} of 8 scenarios match the expected result, including the boundary cases of 30 minutes "
-            "(INR 50) and 29 minutes (INR 0).", ""]
+            "(INR 50) and 29 minutes (INR 0).", "",
+            "### Extra tests beyond the brief", ""] + md_rows(
+        extra, ["#", "earlier messages", "message", "tools", "answer", "passes"]) + [
+            "", f"{passed} of {len(extra)} extra tests pass.", ""]
 
 
 def agent_design_lines():
     """Section 7: single agent or several."""
     return ["## E7. Single agent or several", "",
-            "I built a single agent because the job is small and the steps are short: one message leads to at most "
-            "three tool calls, all tools run in the same process, and a fixed rule table keeps every decision easy "
-            "to trace and test. Splitting it would add hand-offs, more places to lose context and more failure "
-            "points without making the answers better.", "",
-            "I would split it when the work grows: for example many more tools, slow external systems, or tasks "
-            "that need different permissions. Then I would use three agents. A **Router agent** classifies the "
-            "message and validates the order ID, and hands on the category and a clean order ID. An **Order agent** "
-            "runs get_order_details, check_delay_compensation and predict_refund_risk, and hands on the delay, the "
-            "credit and the risk flag. A **Policy agent** runs search_policy with MIN_SCORE and hands on the cited "
-            "policy chunks. The router then combines the results with the memory and writes the final answer, and "
-            "any high-risk order is passed to a human reviewer.", ""]
+            "- I built one agent because the job is small: a message needs at most three tool calls.",
+            "- All tools run in one process, and one rule table keeps every decision easy to trace and test.",
+            "- Splitting it now would add hand-offs and more places to lose context, without better answers.",
+            "- I would split it if there were many more tools, slow outside systems, or different access rights.",
+            "- **Router agent**: checks the message and order ID; hands on the category and a valid order ID.",
+            "- **Order agent**: runs the three order tools; hands on the delay, the credit and the risk flag.",
+            "- **Policy agent**: runs search_policy with MIN_SCORE; hands on the cited policy text.",
+            "- The router then combines these with the memory, writes the answer, and sends high-risk orders to a person.", ""]
 
 
 def write_agent_report(path="docs/agent_report.md"):
