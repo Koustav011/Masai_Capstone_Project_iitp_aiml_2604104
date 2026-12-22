@@ -46,6 +46,12 @@ def write_eda_findings(path="docs/eda_findings.md"):
     orders = raw.drop_duplicates()          # one row per order, before any filling
     summary = five_number_summary(orders)
     most_skewed = summary["skew"].abs().idxmax()
+    value = orders["order_value_inr"]
+    extreme = value >= 4500                                       # the 8 injected outliers
+    big_basket = orders["avg_order_value_inr"] >= 500             # customers who usually place large orders
+    delay_corr = (orders["actual_delivery_min"] - orders["promised_eta_min"]).corr(orders["refund_requested"])
+    total_corr = orders["actual_delivery_min"].corr(orders["refund_requested"])
+    rate = {c: refund_rate_by(orders, c)["refund_rate_pct"] for c in ["city_tier", "payment_mode", "weather"]}
     lines = [
         "# EDA findings",
         "",
@@ -57,9 +63,11 @@ def write_eda_findings(path="docs/eda_findings.md"):
         to_markdown_table(summary),
         "",
         f"Most skewed: **{most_skewed}** (skew {summary.loc[most_skewed, 'skew']:.2f}). "
-        "The order value is highly right-skewed (12.59). Most orders are of lower value, but"
-        "8 high-value orders between INR 4,500 and INR 9,000 increased the average order value"
-        "to INR 397, compared to the median of INR 311.",
+        f"The reason is a long right tail: {int(extreme.sum())} orders between INR 4,500 and INR 9,000 lie far above the rest "
+        f"(without them the skew is {value[~extreme].skew():.2f}). The mean (INR {value.mean():.0f}) is above the median "
+        f"(INR {value.median():.0f}) mostly because {100 * big_basket.mean():.0f}% of orders come from customers whose usual "
+        f"order is INR 500 or more; removing the {int(extreme.sum())} extreme orders only lowers the mean to "
+        f"INR {value[~extreme].mean():.0f}.",
         "",
         "## (b) Outliers by the 1.5 x IQR rule",
         "",
@@ -74,11 +82,14 @@ def write_eda_findings(path="docs/eda_findings.md"):
     ]
     for col in ["city_tier", "payment_mode", "weather"]:
         lines += [f"### By {col}", "", to_markdown_table(refund_rate_by(orders, col)), ""]
-    lines += ["Refund requests were higher during rainy weather (14.7%) and"
-    "in Tier-2 cities (13.1%) compared to clear weather (9.7%) and"
-    "Metro cities (10.1%). Cash on Delivery had the highest refund rate (12.1%),"
-    "while UPI had the lowest (10.1%). Delivery delay showed the strongest correlation"
-    "with refund requests (0.332), which may partly explain these differences.", ""]
+    pay = rate["payment_mode"]
+    lines += [f"Refund requests are more common in rain ({rate['weather']['Rain']:.1f}%) than in clear weather "
+              f"({rate['weather']['Clear']:.1f}%), and in Tier-2 cities ({rate['city_tier']['Tier-2']:.1f}%) than in Metro cities "
+              f"({rate['city_tier']['Metro']:.1f}%). By payment mode, {pay.idxmax()} has the highest rate ({pay.max():.1f}%) and "
+              f"{pay.idxmin()} the lowest ({pay.min():.1f}%).", "",
+              f"In table (c), total delivery time (actual_delivery_min) has the strongest correlation, {total_corr:.3f}. The delay "
+              f"itself (actual minus promised minutes, built later as delay_min) is stronger still, {delay_corr:.3f}. Rain and "
+              "Tier-2 orders are later on average, which may partly explain their higher refund rates.", ""]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
     print("Wrote", path)

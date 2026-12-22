@@ -64,7 +64,7 @@ Command: `python -m src.reports`
 
 ### Duplicates
 
-Exact duplicate rows are removed, keeping the first copy. All 21 columns, including order_id, wereidentical, so duplicate records were removed to avoid double counting
+Exact duplicate rows are removed, keeping the first copy. All 21 columns, including order_id, were identical, so the extra copies were removed to avoid double counting.
 
 ### Dates
 
@@ -101,7 +101,7 @@ Edges in km: [0, 2) short, [2, 5) local, [5, 8) medium, [8, infinity) long. The 
 
 ### Membership level encoding
 
-Mapping: Basic = 0, Silver = 1, Gold = 2. Alphabetical sorting gives Basic = 0, Gold = 1 and Silver = 2. This gives the wrong order because Gold is the highest membership level.
+Mapping: Basic = 0, Silver = 1, Gold = 2. Alphabetical coding gives Basic = 0, Gold = 1 and Silver = 2, which puts Gold below Silver. A model would then read the middle level as the highest, although Gold is the top membership.
 
 ### No scaling here
 

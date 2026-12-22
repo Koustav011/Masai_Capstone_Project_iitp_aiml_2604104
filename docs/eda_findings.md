@@ -11,7 +11,7 @@ Command: `python -m src.eda`. Data: the 4,000 unique orders (exact duplicates re
 | actual_delivery_min | 13.0 | 39.0 | 49.0 | 59.0 | 290.0 | 2.599 |
 | restaurant_rating | 2.5 | 3.7 | 4.1 | 4.4 | 5.0 | -0.137 |
 
-Most skewed: **order_value_inr** (skew 12.59). The order value is highly right-skewed (12.59). Most orders are of lower value, but8 high-value orders between INR 4,500 and INR 9,000 increased the average order valueto INR 397, compared to the median of INR 311.
+Most skewed: **order_value_inr** (skew 12.59). The reason is a long right tail: 8 orders between INR 4,500 and INR 9,000 lie far above the rest (without them the skew is 1.95). The mean (INR 396) is above the median (INR 311) mostly because 18% of orders come from customers whose usual order is INR 500 or more; removing the 8 extreme orders only lowers the mean to INR 383.
 
 ## (b) Outliers by the 1.5 x IQR rule
 
@@ -63,4 +63,6 @@ Most skewed: **order_value_inr** (skew 12.59). The order value is highly right-s
 | Rain | 770.0 | 113.0 | 14.675 |
 | Clear | 3230.0 | 314.0 | 9.721 |
 
-Refund requests were higher during rainy weather (14.7%) andin Tier-2 cities (13.1%) compared to clear weather (9.7%) andMetro cities (10.1%). Cash on Delivery had the highest refund rate (12.1%),while UPI had the lowest (10.1%). Delivery delay showed the strongest correlationwith refund requests (0.332), which may partly explain these differences.
+Refund requests are more common in rain (14.7%) than in clear weather (9.7%), and in Tier-2 cities (13.1%) than in Metro cities (10.1%). By payment mode, Cash on Delivery has the highest rate (12.1%) and UPI the lowest (10.1%).
+
+In table (c), total delivery time (actual_delivery_min) has the strongest correlation, 0.332. The delay itself (actual minus promised minutes, built later as delay_min) is stronger still, 0.386. Rain and Tier-2 orders are later on average, which may partly explain their higher refund rates.

@@ -3,16 +3,19 @@ Writes data/raw/orders.csv, data/raw/tickets.csv, data/raw/policies.md (seed fix
 import os
 import numpy as np
 import pandas as pd
+
 SEED = 2604
 rng = np.random.default_rng(SEED)
 OUT = os.path.join("data", "raw")
 os.makedirs(OUT, exist_ok=True)
+
 # ---------------------------------------------------------------- customers
 N_CUST = 1200
 CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Pune", "Chennai",
           "Jaipur", "Lucknow", "Indore", "Coimbatore"]
 CITY_P = [0.18, 0.17, 0.15, 0.12, 0.08, 0.07, 0.08, 0.06, 0.05, 0.04]
 METRO = set(CITIES[:6])
+
 ctype = rng.choice(3, size=N_CUST, p=[0.35, 0.25, 0.40])
 orders90 = np.where(ctype == 0, rng.normal(14, 3, N_CUST),
            np.where(ctype == 1, rng.normal(5, 1.5, N_CUST), rng.normal(2, 1, N_CUST)))
@@ -31,6 +34,7 @@ cust = pd.DataFrame({
 cust["membership_level"] = np.where(cust.orders_last_90d >= 12, "Gold",
                             np.where(cust.orders_last_90d >= 4, "Silver", "Basic"))
 cust.loc[rng.random(N_CUST) < 0.05, "customer_age"] = np.nan   # missing ages
+
 # ------------------------------------------------------------------- orders
 N_ORD = 4000
 w = (cust.orders_last_90d + 1).to_numpy(float)
@@ -60,11 +64,13 @@ o["actual_delivery_min"] = (o.promised_eta_min + np.clip(delay, -6, None)).round
 rating = np.clip(rng.normal(4.1, 0.5, N_ORD), 2.5, 5.0).round(1)
 o["restaurant_rating"] = rating
 o.loc[rng.random(N_ORD) < 0.04, "restaurant_rating"] = np.nan                # missing ratings
+
 d = (o.actual_delivery_min - o.promised_eta_min).clip(lower=0).to_numpy()
 logit = (-3.45 + 0.065 * d - 0.9 * (rating - 4.1) + 0.35 * (o.items_count >= 5).to_numpy()
          + 0.25 * (o.payment_mode == "Wallet").to_numpy() - 0.015 * np.minimum(o.customer_tenure_days, 400) / 40)
 p = 1 / (1 + np.exp(-logit))
 o["refund_requested"] = (rng.random(N_ORD) < p).astype(int)
+
 cols = ["order_id", "customer_id", "order_date", "order_hour", "city", "city_tier", "cuisine_category",
         "membership_level", "payment_mode", "weather", "items_count", "order_value_inr",
         "delivery_distance_km", "promised_eta_min", "actual_delivery_min", "restaurant_rating",
@@ -73,6 +79,7 @@ o = o[cols]
 dups = o.sample(80, random_state=SEED)                                       # 80 exact duplicate rows
 o = pd.concat([o, dups]).sample(frac=1, random_state=SEED).reset_index(drop=True)
 o.to_csv(os.path.join(OUT, "orders.csv"), index=False)
+
 # ------------------------------------------------------------------ tickets
 CATS = {
  "late_delivery": [
@@ -163,6 +170,7 @@ for c in cat_names:
 tk = pd.DataFrame(rows, columns=["ticket_id", "order_id", "ticket_text", "category"])
 tk = tk.sample(frac=1, random_state=SEED).reset_index(drop=True)
 tk.to_csv(os.path.join(OUT, "tickets.csv"), index=False)
+
 # ----------------------------------------------------------------- policies
 POLICIES = """# Care Policy Handbook
 
