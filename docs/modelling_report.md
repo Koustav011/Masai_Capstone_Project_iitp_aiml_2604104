@@ -51,11 +51,11 @@ Precision 0.9048, recall 0.2235, F1 0.3585, ROC AUC 0.7900.
 
 5-fold stratified CV on the training part (ROC AUC), then test metrics at threshold 0.5. gap = train AUC minus CV AUC.
 
-| | train_auc | cv_auc_mean | cv_auc_std | gap | precision | recall | f1 | roc_auc |
-|---|---|---|---|---|---|---|---|---|
-| Logistic regression | 0.791 | 0.763 | 0.028 | 0.028 | 0.905 | 0.224 | 0.358 | 0.79 |
-| Random forest | 1.0 | 0.738 | 0.017 | 0.262 | 0.889 | 0.188 | 0.311 | 0.736 |
-| XGBoost | 1.0 | 0.717 | 0.015 | 0.283 | 0.75 | 0.212 | 0.33 | 0.712 |
+| | TN | FP | FN | TP | train_auc | cv_auc_mean | cv_auc_std | gap | precision | recall | f1 | roc_auc |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Logistic regression | 713.0 | 2.0 | 66.0 | 19.0 | 0.791 | 0.763 | 0.028 | 0.028 | 0.905 | 0.224 | 0.358 | 0.79 |
+| Random forest | 713.0 | 2.0 | 69.0 | 16.0 | 1.0 | 0.738 | 0.017 | 0.262 | 0.889 | 0.188 | 0.311 | 0.736 |
+| XGBoost | 709.0 | 6.0 | 67.0 | 18.0 | 1.0 | 0.717 | 0.015 | 0.283 | 0.75 | 0.212 | 0.33 | 0.712 |
 
 Random forest out-of-bag accuracy: 0.9038.
 
@@ -72,11 +72,11 @@ Random forest best_params_: `{'max_depth': 8, 'min_samples_leaf': 20}`
 
 XGBoost best_params_: `{'colsample_bytree': 0.837, 'learning_rate': 0.0188, 'max_depth': 4, 'min_child_weight': 7, 'n_estimators': 120, 'subsample': 0.7802}`
 
-| | cv_avg_precision | precision | recall | f1 | roc_auc |
-|---|---|---|---|---|---|
-| Tuned random forest | 0.4 | 1.0 | 0.176 | 0.3 | 0.785 |
-| Tuned XGBoost | 0.405 | 0.944 | 0.2 | 0.33 | 0.781 |
-| Logistic regression (untuned) | 0.41 | 0.905 | 0.224 | 0.358 | 0.79 |
+| | TN | FP | FN | TP | cv_avg_precision | precision | recall | f1 | roc_auc |
+|---|---|---|---|---|---|---|---|---|---|
+| Tuned random forest | 715.0 | 0.0 | 70.0 | 15.0 | 0.4 | 1.0 | 0.176 | 0.3 | 0.785 |
+| Tuned XGBoost | 714.0 | 1.0 | 68.0 | 17.0 | 0.405 | 0.944 | 0.2 | 0.33 | 0.781 |
+| Logistic regression (untuned) | 713.0 | 2.0 | 66.0 | 19.0 | 0.41 | 0.905 | 0.224 | 0.358 | 0.79 |
 
 Champion: **Tuned XGBoost** (highest CV average precision of the two tuned models; test numbers were not used to choose).
 

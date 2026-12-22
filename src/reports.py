@@ -189,7 +189,7 @@ def model_comparison_lines():
     train, test = split_data()
     table, fitted = compare_models(train, test)
     oob = fitted["Random forest"].oob_score_
-    cols = ["train_auc", "cv_auc_mean", "cv_auc_std", "gap", "precision", "recall", "f1", "roc_auc"]
+    cols = ["TN", "FP", "FN", "TP", "train_auc", "cv_auc_mean", "cv_auc_std", "gap", "precision", "recall", "f1", "roc_auc"]
     return [
         "## B4. Random forest, XGBoost and 5-fold cross-validation",
         "",
@@ -211,7 +211,7 @@ def tuning_lines():
     table, grid, rand, champion, champion_model = tune_models(train, test)
     xgb_params = {k: round(float(v), 4) if isinstance(v, float) else v
                   for k, v in rand.best_params_.items()}
-    cols = ["cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
+    cols = ["TN", "FP", "FN", "TP", "cv_avg_precision", "precision", "recall", "f1", "roc_auc"]
     return [
         "## B5. Tuning",
         "",
